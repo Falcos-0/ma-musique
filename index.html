@@ -16,7 +16,7 @@
 </head>
 <body>
   <header>
-    <h1>Ma Musique <small>essai</small></h1>
+    <h1>Ma Musique <small>v2</small></h1>
     <label class="bouton principal">
       Importer
       <input id="fichiers" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
@@ -26,7 +26,16 @@
   <main>
     <p id="message" role="status"></p>
     <p id="vide">Aucune musique. Touche « Importer » et choisis des fichiers audio.</p>
+    <div class="rangee" id="actions">
+      <button id="tout" class="bouton">▶&#xFE0E; Tout lire</button>
+      <button id="hasard" class="bouton">⤮ Aléatoire</button>
+    </div>
     <ul id="liste"></ul>
+
+    <details>
+      <summary>Réglages</summary>
+      <label class="ligne"><input id="reprise" type="checkbox"> Reprendre où j'en étais à la réouverture</label>
+    </details>
 
     <details id="reception">
       <summary>Recevoir depuis mon PC</summary>
@@ -49,18 +58,64 @@
     </details>
   </main>
 
-  <footer>
-    <div id="titre">Rien en lecture</div>
+  <footer id="mini">
+    <button id="ouvrir" aria-label="Ouvrir le lecteur">
+      <img class="pochette" alt="" src="icone-180.png">
+      <span class="titre">Rien en lecture</span>
+    </button>
+    <button class="lecture" aria-label="Lecture">▶&#xFE0E;</button>
+    <button class="suivant" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+  </footer>
+
+  <section id="lecteur" hidden aria-label="Lecteur">
+    <button id="fermer" class="bouton">✕ Fermer</button>
+    <img class="pochette" alt="Pochette" src="icone-512.png">
+    <div class="titre">Rien en lecture</div>
     <input id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
     <div class="temps"><span id="position">0:00</span><span id="duree">0:00</span></div>
     <div class="commandes">
       <button id="precedent" aria-label="Morceau précédent">⏮&#xFE0E;</button>
-      <button id="lecture" class="principal" aria-label="Lecture">▶&#xFE0E;</button>
-      <button id="suivant" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+      <button class="lecture principal" aria-label="Lecture">▶&#xFE0E;</button>
+      <button class="suivant" aria-label="Morceau suivant">⏭&#xFE0E;</button>
     </div>
-  </footer>
+    <div class="rangee modes">
+      <button id="aleatoire" class="bouton" aria-pressed="false">⤮ Aléatoire</button>
+      <button id="repetition" class="bouton">Répéter : tout</button>
+    </div>
+    <label class="ligne">Vitesse
+      <select id="vitesse">
+        <option value="0.75">0,75 ×</option>
+        <option value="0.9">0,9 ×</option>
+        <option value="1" selected>Normale</option>
+        <option value="1.1">1,1 ×</option>
+        <option value="1.25">1,25 ×</option>
+        <option value="1.5">1,5 ×</option>
+      </select>
+    </label>
+    <label class="ligne">Arrêt automatique
+      <select id="minuterie">
+        <option value="0" selected>Jamais</option>
+        <option value="15">Dans 15 min</option>
+        <option value="30">Dans 30 min</option>
+        <option value="60">Dans 60 min</option>
+        <option value="fin">À la fin du morceau</option>
+      </select>
+    </label>
+    <p id="reste" class="aide"></p>
+    <h2>À suivre</h2>
+    <ol id="suite"></ol>
+  </section>
+
+  <dialog id="menu">
+    <p id="menu-titre"></p>
+    <button id="menu-ensuite" class="bouton">Lire ensuite</button>
+    <button id="menu-file" class="bouton">Ajouter à la file d'attente</button>
+    <button id="menu-supprimer" class="bouton danger">Supprimer</button>
+    <button id="menu-annuler" class="bouton">Annuler</button>
+  </dialog>
 
   <audio id="audio" preload="auto"></audio>
+  <script src="pochette.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
