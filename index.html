@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ma Musique">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101014" media="(prefers-color-scheme: dark)">
+  <title>Ma Musique</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icone-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Ma Musique <small>essai</small></h1>
+    <label class="bouton principal">
+      Importer
+      <input id="fichiers" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
+    </label>
+  </header>
+
+  <main>
+    <p id="message" role="status"></p>
+    <p id="vide">Aucune musique. Touche « Importer » et choisis des fichiers audio.</p>
+    <ul id="liste"></ul>
+
+    <details>
+      <summary>Journal d'essai</summary>
+      <p class="aide">Il note ce qui se passe pendant l'écoute. Si la musique se coupe, copie-le et envoie-le à Claude.</p>
+      <div class="rangee">
+        <button id="copier" class="bouton">Copier</button>
+        <button id="effacer" class="bouton">Effacer</button>
+      </div>
+      <pre id="journal"></pre>
+    </details>
+  </main>
+
+  <footer>
+    <div id="titre">Rien en lecture</div>
+    <input id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
+    <div class="temps"><span id="position">0:00</span><span id="duree">0:00</span></div>
+    <div class="commandes">
+      <button id="precedent" aria-label="Morceau précédent">⏮&#xFE0E;</button>
+      <button id="lecture" class="principal" aria-label="Lecture">▶&#xFE0E;</button>
+      <button id="suivant" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+    </div>
+  </footer>
+
+  <audio id="audio" preload="auto"></audio>
+  <script src="app.js"></script>
+</body>
+</html>

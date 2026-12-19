@@ -1,0 +1,14 @@
+# Jamais de musique ni de clé dans ce dépôt public.
+*.mp3
+*.m4a
+*.aac
+*.wav
+*.flac
+*.opus
+*.ogg
+*.webm
+*.mp4
+.env*
+*.key
+*.token
+.claude/
