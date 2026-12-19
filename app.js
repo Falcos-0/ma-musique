@@ -228,6 +228,7 @@ function charger_piste(id) {
   const piste = trouver(id);
   if (!piste) return null;
   courantId = id;
+  positionAReprendre = null;
   audio.src = piste.url;
   audio.defaultPlaybackRate = audio.playbackRate = prefs.vitesse;
   majCourant();
@@ -364,8 +365,8 @@ function reprendre() {
   pos = Math.min(e.pos, ordre.length - 1);
   file = e.file.filter((id) => trouver(id));
   pistes.forEach((p) => { if (!ordre.includes(p.id)) ordre.push(p.id); });
-  positionAReprendre = e.temps;
   charger_piste(e.id);   // prêt à repartir, sans démarrer tout seul
+  positionAReprendre = e.temps;
 }
 
 /* ---------- Affichage ---------- */
