@@ -1,13 +1,13 @@
 // Garde l'appli sur le téléphone pour qu'elle s'ouvre sans internet.
 // Sert la copie locale tout de suite, et la met à jour en arrière-plan.
-const CACHE = 'ma-musique-1';
+const CACHE = 'ma-musique-2';
 const FICHIERS = [
   './', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'icone-180.png', 'icone-512.png'
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

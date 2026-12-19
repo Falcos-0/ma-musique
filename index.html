@@ -28,6 +28,16 @@
     <p id="vide">Aucune musique. Touche « Importer » et choisis des fichiers audio.</p>
     <ul id="liste"></ul>
 
+    <details id="reception">
+      <summary>Recevoir depuis mon PC</summary>
+      <p class="aide">Colle ici ta clé GitHub, limitée au dépôt privé « ma-musique-prive ». Elle reste sur ce téléphone.</p>
+      <input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+      <div class="rangee">
+        <button id="recevoir" class="bouton principal">Récupérer</button>
+        <button id="oublier" class="bouton">Oublier la clé</button>
+      </div>
+    </details>
+
     <details>
       <summary>Journal d'essai</summary>
       <p class="aide">Il note ce qui se passe pendant l'écoute. Si la musique se coupe, copie-le et envoie-le à Claude.</p>

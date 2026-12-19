@@ -68,6 +68,16 @@ li .supprimer { background: none; color: var(--discret); }
 li.actif .morceau { color: var(--accent); font-weight: 600; }
 summary { padding: 8px 0; color: var(--discret); }
 .rangee { display: flex; gap: 8px; }
+#cle {
+  width: 100%;
+  font: inherit;
+  color: var(--texte);
+  background: var(--carte);
+  border: 0;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 8px;
+}
 pre { font-size: 11px; white-space: pre-wrap; color: var(--discret); user-select: text; -webkit-user-select: text; }
 footer {
   background: var(--carte);
