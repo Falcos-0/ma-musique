@@ -125,6 +125,7 @@ function afficherVues() {
     option(tri, valeur, valeur === 'ajout' && playlistAffichee() ? 'Ordre de la playlist' : texte);
   }
   tri.value = prefs.tri || 'ajout';
+  afficherDestinations();
   $('renommer').hidden = $('retirer-playlist').hidden = !playlistAffichee();
 }
 

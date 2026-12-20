@@ -188,65 +188,6 @@ async function supprimer(piste) {
   garderPosition();
 }
 
-/* ---------- Réception depuis le dépôt privé ---------- */
-
-const DEPOT = 'https://api.github.com/repos/Falcos-0/ma-musique-prive/contents/musiques';
-const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac' };
-const CLE_GITHUB = 'cle-github';
-const CLE_RECUS = 'recus';   // morceaux déjà reçus : un morceau supprimé ne revient pas
-
-let reception = false;
-
-async function demander(url, format) {
-  const reponse = await fetch(url, {
-    cache: 'no-store',
-    headers: { Authorization: `Bearer ${localStorage.getItem(CLE_GITHUB)}`, Accept: format }
-  });
-  if (!reponse.ok) throw Object.assign(new Error(`HTTP ${reponse.status}`), { statut: reponse.status });
-  return reponse;
-}
-
-async function recevoir() {
-  if (reception || !base || !localStorage.getItem(CLE_GITHUB)) return;
-  reception = true;
-  try {
-    let liste = [];
-    try {
-      liste = await (await demander(DEPOT, 'application/vnd.github+json')).json();
-    } catch (erreur) {
-      // Dossier absent : le dépôt est vide. Une clé sans accès répond aussi 404.
-      if (erreur.statut !== 404) throw erreur;
-      await demander(DEPOT.replace('/contents/musiques', ''), 'application/vnd.github+json');
-    }
-    const recus = new Set(JSON.parse(localStorage.getItem(CLE_RECUS) || '[]'));
-    const nouveaux = liste.filter((f) => f.type === 'file' && !recus.has(f.sha) && TYPES[f.name.split('.').pop().toLowerCase()]);
-    let n = 0;
-    for (const f of nouveaux) {
-      $('message').textContent = `Réception ${n + 1} sur ${nouveaux.length}…`;
-      const octets = await (await demander(f.url, 'application/vnd.github.raw+json')).arrayBuffer();
-      const morceau = {
-        nom: f.name.replace(/\.[^.]+$/, ''),
-        blob: new Blob([octets], { type: TYPES[f.name.split('.').pop().toLowerCase()] }),
-        ajoute: Date.now()
-      };
-      morceau.id = await transaction('readwrite', (s) => s.add(morceau));
-      recus.add(f.sha);
-      localStorage.setItem(CLE_RECUS, JSON.stringify([...recus]));
-      ajouter(morceau);
-      n++;
-    }
-    $('message').textContent = n ? `${n} musique(s) reçue(s).` : 'Aucune nouvelle musique.';
-    if (n) noter(`réception : ${n} musique(s)`);
-  } catch (erreur) {
-    $('message').textContent = [401, 403, 404].includes(erreur.statut)
-      ? 'La clé GitHub est refusée. Vérifie-la (dépôt choisi, droit « Contents »).'
-      : 'Réception impossible pour le moment (pas d\'internet ?).';
-    noter(`réception ratée (${erreur.statut || erreur.name})`);
-  } finally {
-    reception = false;
-  }
-}
-
 /* ---------- Lecture ---------- */
 
 function melanger(ids) {
@@ -515,22 +456,6 @@ $('fichiers').onchange = async (e) => {
   const fichiers = [...e.target.files];
   e.target.value = '';
   if (fichiers.length) await importer(fichiers);
-};
-$('recevoir').onclick = async () => {
-  const saisie = $('cle').value.trim();
-  if (saisie) {
-    localStorage.setItem(CLE_GITHUB, saisie);
-    $('cle').value = '';
-    $('cle').placeholder = 'Clé enregistrée';
-  }
-  if (!localStorage.getItem(CLE_GITHUB)) $('message').textContent = 'Colle d\'abord ta clé.';
-  else await recevoir();
-};
-$('oublier').onclick = () => {
-  localStorage.removeItem(CLE_GITHUB);
-  $('cle').value = '';
-  $('cle').placeholder = 'github_pat_…';
-  $('message').textContent = 'Clé effacée de ce téléphone.';
 };
 document.querySelectorAll('.lecture').forEach((b) => { b.onclick = basculer; });
 document.querySelectorAll('.suivant').forEach((b) => { b.onclick = () => suivant(); });

@@ -1,8 +1,8 @@
 // Garde l'appli sur le téléphone pour qu'elle s'ouvre sans internet.
 // Changer le numéro de CACHE à chaque mise à jour : tous les fichiers sont alors repris d'un coup.
-const CACHE = 'ma-musique-6';
+const CACHE = 'ma-musique-7';
 const FICHIERS = [
-  './', 'index.html', 'style.css', 'app.js', 'pochette.js', 'bibliotheque.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'app.js', 'pochette.js', 'bibliotheque.js', 'ajout.js', 'manifest.webmanifest',
   'icone-180.png', 'icone-512.png'
 ];
 

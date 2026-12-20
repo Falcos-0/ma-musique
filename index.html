@@ -16,7 +16,7 @@
 </head>
 <body>
   <header>
-    <h1>Ma Musique <small>v3</small></h1>
+    <h1>Ma Musique <small>v4</small></h1>
     <label class="bouton principal">
       Importer
       <input id="fichiers" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
@@ -26,6 +26,21 @@
   <main>
     <p id="message" role="status"></p>
     <p id="vide">Aucune musique. Touche « Importer » et choisis des fichiers audio.</p>
+    <details id="ajout">
+      <summary>＋ Ajouter avec un lien</summary>
+      <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle un lien YouTube" aria-label="Lien YouTube">
+      <label class="ligne">Ranger dans <select id="destination"></select></label>
+      <input id="destination-nom" type="text" maxlength="60" autocomplete="off" placeholder="Nom de la nouvelle playlist" aria-label="Nom de la nouvelle playlist" hidden>
+      <div class="rangee"><button id="envoyer" class="bouton principal">Envoyer au PC</button></div>
+      <ul id="attente"></ul>
+      <p class="aide">Ta clé GitHub, limitée au dépôt privé « ma-musique-prive », avec le droit « Contents : Read and write ». Elle reste sur ce téléphone.</p>
+      <input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+      <div class="rangee">
+        <button id="recevoir" class="bouton">Récupérer</button>
+        <button id="oublier" class="bouton">Oublier la clé</button>
+      </div>
+    </details>
+
     <div id="outils">
       <input id="recherche" type="search" placeholder="Rechercher un titre, un artiste, un album" autocomplete="off" aria-label="Rechercher">
       <div class="rangee">
@@ -55,16 +70,6 @@
       <div class="rangee">
         <button id="sauvegarder" class="bouton">Sauvegarder</button>
         <label class="bouton">Restaurer<input id="restaurer" type="file" accept=".json,application/json"></label>
-      </div>
-    </details>
-
-    <details id="reception">
-      <summary>Recevoir depuis mon PC</summary>
-      <p class="aide">Colle ici ta clé GitHub, limitée au dépôt privé « ma-musique-prive ». Elle reste sur ce téléphone.</p>
-      <input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
-      <div class="rangee">
-        <button id="recevoir" class="bouton principal">Récupérer</button>
-        <button id="oublier" class="bouton">Oublier la clé</button>
       </div>
     </details>
 
@@ -172,6 +177,7 @@
   <audio id="audio" preload="auto"></audio>
   <script src="pochette.js"></script>
   <script src="app.js"></script>
+  <script src="ajout.js"></script>
   <script src="bibliotheque.js"></script>
 </body>
 </html>

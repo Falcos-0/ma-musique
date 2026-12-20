@@ -148,7 +148,7 @@ dialog button { display: block; width: 100%; margin-top: 8px; }
 #outils { margin-bottom: 8px; }
 #outils .rangee { margin-top: 8px; }
 #outils select, #outils button { flex: 1; min-width: 0; }
-#recherche, dialog input[type="text"] {
+#recherche, #lien, #destination-nom, dialog input[type="text"] {
   font: inherit;
   color: var(--texte);
   background: var(--carte);
@@ -171,3 +171,9 @@ dialog input[type="file"] { display: block; width: 100%; margin-top: 4px; }
 .gras { font-weight: 600; margin: 0; }
 #choix-liste label { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
 #choix-liste input { width: 22px; height: 22px; accent-color: var(--accent); }
+
+#ajout { margin-bottom: 8px; }
+#ajout .rangee button { flex: 1; }
+#lien, #destination-nom { margin-bottom: 8px; }
+#attente { margin: 8px 0; }
+#attente li { padding: 8px 10px; overflow-wrap: anywhere; }
