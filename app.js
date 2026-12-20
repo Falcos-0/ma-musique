@@ -552,7 +552,7 @@ audio.onpause = () => {
   if (!audio.ended) noter(`pause à ${minutes(audio.currentTime)}`);
   garderPosition();
 };
-audio.onplaying = () => { noter('le son joue'); majPosition(); };
+audio.onplaying = () => { noter('le son joue'); declarerCommandes(); majPosition(); };
 audio.onseeked = majPosition;
 audio.onloadedmetadata = () => {
   if (positionAReprendre !== null) {
@@ -577,18 +577,25 @@ document.addEventListener('visibilitychange', () => {
   noter(document.visibilityState === 'hidden' ? 'appli mise de côté' : 'appli réaffichée');
 });
 
-if ('mediaSession' in navigator) {
+// Boutons de l'écran verrouillé et des écouteurs. L'iPhone affiche « 10 secondes » à la place des
+// flèches si l'avance rapide est déclarée, ou si les flèches sont déclarées avant que le son joue :
+// on les redéclare donc à chaque démarrage.
+function declarerCommandes() {
+  if (!('mediaSession' in navigator)) return;
   const actions = {
     play: demarrer,
     pause: () => audio.pause(),
-    previoustrack: precedent,
+    previoustrack: precedent, // reprend le morceau au début ; un 2e appui passe au précédent
     nexttrack: () => suivant(),
+    seekbackward: null,
+    seekforward: null,
     seekto: (d) => { audio.currentTime = d.seekTime; }
   };
   for (const [nom, action] of Object.entries(actions)) {
     try { navigator.mediaSession.setActionHandler(nom, action); } catch { /* action non gérée */ }
   }
 }
+declarerCommandes();
 
 // Safari récent : indique que l'appli est un lecteur de musique.
 if (navigator.audioSession) navigator.audioSession.type = 'playback';
