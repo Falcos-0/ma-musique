@@ -212,6 +212,67 @@ function dessinerAccueil() {
   }), nouvelle);
 }
 
+/* Recherche : des propositions dès la première lettre, les sons d'abord, puis playlists, puis artistes. */
+
+const APERCU = 5;             // propositions par catégorie avant « Voir tout »
+let recherches = '';          // texte tapé dans l'onglet Rechercher
+let deplies = new Set();      // catégories affichées en entier
+
+// 0 : le nom commence par le texte ; 1 : un de ses mots ; 2 : le texte est dedans ;
+// 3 : les mots sont dans le nom ou les détails (artiste, album) ; -1 : rien à voir.
+function pertinence(nom, details = '') {
+  const texte = sansAccents(recherches).replace(/\s+/g, ' ');
+  const n = sansAccents(nom);
+  if (n.startsWith(texte)) return 0;
+  if (n.split(/[^\p{L}\p{N}]+/u).some((mot, i, mots) => mots.slice(i).join(' ').startsWith(texte))) return 1;
+  if (texte.length < 2) return -1;   // une seule lettre : seulement ce qui commence par elle
+  if (n.includes(texte)) return 2;
+  const tout = `${n} ${sansAccents(details)}`;
+  return texte.split(' ').every((mot) => tout.includes(mot)) ? 3 : -1;
+}
+
+function classer(liste, nomDe, detailsDe) {
+  return liste.map((x) => ({ x, rang: pertinence(nomDe(x), detailsDe?.(x)) }))
+    .filter((r) => r.rang >= 0)
+    .sort((a, b) => a.rang - b.rang || comparer(nomDe(a.x), nomDe(b.x)))
+    .map((r) => r.x);
+}
+
+function resultats() {
+  if (!recherches) return { sons: [], listes: [], artistes: [] };
+  return {
+    sons: classer(pistes, (p) => p.nom, (p) => `${p.artistes} ${p.album}`),
+    listes: classer(['favoris', 'mix', 'top', ...playlists.map((p) => p.id)], nomDeVue),
+    artistes: classer(grouper('artistes').filter((g) => g.nom), (g) => g.nom)
+  };
+}
+
+function dessinerRecherche() {
+  const { sons, listes, artistes } = resultats();
+  const musiques = (n) => pluriel(n, 'musique');
+  const bloc = (cle, titre, trouves, ligne) => {
+    if (!trouves.length) return [];
+    const ul = element('ul', 'morceaux');
+    ul.id = `resultats-${cle}`;
+    ul.append(...(deplies.has(cle) ? trouves : trouves.slice(0, APERCU)).map(ligne));
+    const blocs = [element('h2', '', titre), ul];
+    if (trouves.length > APERCU && !deplies.has(cle)) {
+      const tout = element('button', 'tout', `Voir les ${trouves.length}`);
+      tout.onclick = () => { deplies.add(cle); dessiner(); };
+      blocs.push(tout);
+    }
+    return blocs;
+  };
+  $('resultats').replaceChildren(
+    ...bloc('sons', 'Sons', sons, (p) => ligneMorceau(p, 'tous')),
+    ...bloc('playlists', 'Playlists', listes, (v) => ligneEnsemble(v, nomDeVue(v), pistesDe(v), musiques(pistesDe(v).length))),
+    ...bloc('artistes', 'Artistes', artistes, (g) => ligneEnsemble(`artiste:${g.nom}`, g.nom, g.pistes, musiques(g.pistes.length), 'rondes'))
+  );
+  $('chercher-vider').hidden = !recherches;
+  $('chercher-vide').hidden = $('resultats').children.length > 0;
+  $('chercher-vide').textContent = recherches ? `Aucun résultat pour « ${recherches} ».` : 'Écris une lettre : les propositions arrivent tout de suite.';
+}
+
 function dessinerMusiques() {
   const titres = rayon === 'titres';
   document.querySelectorAll('[data-rayon]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rayon === rayon)));
@@ -274,7 +335,7 @@ function dessinerDetail() {
 }
 
 function changerRetour() {
-  $('detail-retour').lastChild.textContent = { accueil: 'Accueil', musiques: 'Musiques', playlists: 'Playlists' }[retour];
+  $('detail-retour').lastChild.textContent = { accueil: 'Accueil', recherche: 'Rechercher', musiques: 'Musiques', playlists: 'Playlists' }[retour];
 }
 
 function dessinerAjouter() {
@@ -291,7 +352,7 @@ function dessinerReglages() {
 }
 
 const DESSINS = {
-  accueil: dessinerAccueil, musiques: dessinerMusiques, playlists: dessinerPlaylists, detail: dessinerDetail,
+  accueil: dessinerAccueil, recherche: dessinerRecherche, musiques: dessinerMusiques, playlists: dessinerPlaylists, detail: dessinerDetail,
   ajouter: dessinerAjouter, reglages: dessinerReglages, stats: () => dessinerStats()
 };
 function dessiner() { DESSINS[page](); }
@@ -574,6 +635,17 @@ async function sauvegarder() {
 
 $('accueil-hasard').onclick = () => toutLire(true, 'tous');
 document.querySelectorAll('[data-vue]').forEach((b) => { b.onclick = () => ouvrirVue(b.dataset.vue); });
+
+$('chercher').oninput = (e) => {
+  recherches = e.target.value.trim();
+  deplies = new Set();
+  $('page-recherche').scrollTop = 0;
+  dessiner();
+};
+$('chercher-vider').onclick = () => { $('chercher').value = ''; $('chercher').oninput({ target: $('chercher') }); $('chercher').focus(); };
+$('chercher').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+// Faire défiler les résultats range le clavier.
+$('resultats').addEventListener('touchmove', () => $('chercher').blur(), { passive: true });
 
 $('recherche').oninput = (e) => { recherche = e.target.value.trim(); dessiner(); };
 $('recherche-vider').onclick = () => { $('recherche').value = recherche = ''; dessiner(); };

@@ -107,7 +107,7 @@ function demanderNom(actuel = '') {
 
 /* ---------- Écrans ---------- */
 
-const ONGLETS = ['accueil', 'musiques', 'playlists', 'ajouter'];
+const ONGLETS = ['accueil', 'recherche', 'musiques', 'playlists', 'ajouter'];
 let page = 'accueil';
 let onglet = 'accueil';
 
@@ -130,6 +130,7 @@ document.querySelectorAll('nav [data-onglet]').forEach((b) => {
     // Toucher l'onglet où l'on est déjà remonte en haut.
     if (page === b.dataset.onglet) $(`page-${page}`).scrollTop = 0;
     else allerA(b.dataset.onglet);
+    if (page === 'recherche') $('chercher').focus();   // le clavier s'ouvre tout de suite
   };
 });
 document.querySelectorAll('[data-aller]').forEach((b) => { b.onclick = () => allerA(b.dataset.aller); });
