@@ -1,18 +1,36 @@
 'use strict';
 
-// Bibliothèque : listes affichées, recherche, tris, favoris, playlists, modification des infos,
+// Bibliothèque : accueil, listes, recherche, tris, favoris, playlists, modification des infos,
 // sauvegarde. Le démarrage de l'appli est à la fin.
 
 let playlists = [];    // { id, nom, morceaux: [identifiants] }
-let vue = 'tous';      // liste affichée : « tous », « favoris » ou l'identifiant d'une playlist
+let vue = 'favoris';   // liste ouverte dans l'écran « detail »
+let retour = 'accueil'; // écran d'où l'on a ouvert cette liste
 let recherche = '';
+let rayon = 'titres';  // écran Musiques : titres, artistes ou albums
+let reorganiser = false;
+let chargee = false;
 let ecouteComptee = false;
 
-const playlistAffichee = () => playlists.find((p) => p.id === vue);
-const TRIS = {
-  ajout: 'Ordre d’ajout', recent: 'Ajoutés récemment', titre: 'Titre',
-  artiste: 'Artiste', album: 'Album', ecoutes: 'Les plus écoutés'
+// Une « vue » est une liste de morceaux : tous, recents, favoris, mix, top, artiste:Nom, album:Nom,
+// ou l'identifiant d'une playlist.
+const NOMS = {
+  tous: 'Toutes mes musiques', recents: 'Ajoutés récemment', favoris: 'Favoris',
+  mix: 'Mix du jour', top: 'Les plus écoutés'
 };
+const ICONES = { favoris: 'coeur-plein', mix: 'mix', top: 'stats' };
+const TRIS = {
+  ajout: 'Ordre d’ajout', recent: 'Plus récents d’abord', titre: 'Titre (A à Z)',
+  artiste: 'Artiste (A à Z)', album: 'Album (A à Z)', ecoutes: 'Plus écoutés d’abord'
+};
+const playlistDe = (v) => playlists.find((p) => p.id === v);
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+function nomDeVue(v) {
+  if (v.startsWith('artiste:')) return v.slice(8) || 'Artiste inconnu';
+  if (v.startsWith('album:')) return v.slice(6);
+  return NOMS[v] || playlistDe(v)?.nom || 'Ma Musique';
+}
 
 /* ---------- Enregistrement ---------- */
 
@@ -30,118 +48,279 @@ async function oublierInfos(id) {
   await transaction('readwrite', (s) => s.delete(id), 'infos');
 }
 
-/* ---------- Liste affichée ---------- */
+/* ---------- Contenu d'une vue ---------- */
 
 const sansAccents = (texte) => texte.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const comparer = (a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true });
 // Les morceaux sans artiste ou sans album vont à la fin.
 const parTexte = (champ) => (a, b) => (!a[champ] - !b[champ]) || comparer(a[champ], b[champ]) || comparer(a.nom, b.nom);
+const artistesDe = (piste) => piste.artistes.split(',').map((a) => a.trim()).filter(Boolean);
+const triDe = (v) => prefs.tris[v] || 'ajout';
 
-function pistesDeLaVue(avecRecherche) {
-  const playlist = playlistAffichee();
-  let liste = playlist ? playlist.morceaux.map(trouver).filter(Boolean)
-    : vue === 'favoris' ? pistes.filter((p) => p.favori)
-    : vue === 'mix' ? mixDuJour(pistes) : [...pistes];
-  const tri = prefs.tri || 'ajout';
+function filtrer(liste, texteDe) {
+  const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
+  return liste.filter((x) => {
+    const texte = sansAccents(texteDe(x));
+    return mots.every((mot) => texte.includes(mot));
+  });
+}
+
+function pistesDe(v, avecRecherche = false) {
+  const playlist = playlistDe(v);
+  let liste;
+  if (playlist) liste = playlist.morceaux.map(trouver).filter(Boolean);
+  else if (v === 'favoris') liste = pistes.filter((p) => p.favori);
+  else if (v === 'mix') return mixDuJour(pistes);
+  else if (v === 'recents') return [...pistes].reverse();
+  else if (v === 'top') return pistes.filter((p) => p.ecoutes).sort((a, b) => b.ecoutes - a.ecoutes || comparer(a.nom, b.nom)).slice(0, 50);
+  else if (v.startsWith('artiste:')) {
+    const voulu = sansAccents(v.slice(8));
+    liste = pistes.filter((p) => (voulu ? artistesDe(p).some((a) => sansAccents(a) === voulu) : !p.artistes));
+  } else if (v.startsWith('album:')) {
+    const voulu = sansAccents(v.slice(6));
+    liste = pistes.filter((p) => p.album && sansAccents(p.album) === voulu);
+  } else liste = [...pistes];
+
+  const tri = triDe(v);
   if (tri === 'recent') liste.reverse();
   else if (tri === 'titre') liste.sort((a, b) => comparer(a.nom, b.nom));
   else if (tri === 'artiste') liste.sort(parTexte('artistes'));
   else if (tri === 'album') liste.sort(parTexte('album'));
   else if (tri === 'ecoutes') liste.sort((a, b) => b.ecoutes - a.ecoutes || comparer(a.nom, b.nom));
-  if (avecRecherche && recherche) {
-    const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
-    liste = liste.filter((p) => {
-      const texte = sansAccents(`${p.nom} ${p.artistes} ${p.album}`);
-      return mots.every((mot) => texte.includes(mot));
-    });
+  return avecRecherche && recherche ? filtrer(liste, (p) => `${p.nom} ${p.artistes} ${p.album}`) : liste;
+}
+
+const idsDe = (v, avecRecherche) => pistesDe(v, avecRecherche).map((p) => p.id);
+
+// Regroupe les morceaux par artiste ou par album : [{ nom, pistes }], de A à Z.
+function grouper(quoi) {
+  const groupes = new Map();
+  for (const piste of pistes) {
+    const noms = quoi === 'artistes' ? artistesDe(piste) : [piste.album].filter(Boolean);
+    if (quoi === 'artistes' && !noms.length) noms.push('');
+    for (const nom of noms) {
+      const cle = sansAccents(nom);
+      if (!groupes.has(cle)) groupes.set(cle, { nom, pistes: [] });
+      groupes.get(cle).pistes.push(piste);
+    }
   }
-  return liste;
+  return [...groupes.values()].sort((a, b) => (!a.nom - !b.nom) || comparer(a.nom, b.nom));
 }
 
-const idsDeLaVue = (avecRecherche) => pistesDeLaVue(avecRecherche).map((p) => p.id);
+/* ---------- Morceaux à l'écran ---------- */
 
-const sousTitre = (piste) => [piste.artistes, piste.album,
-  prefs.tri === 'ecoutes' ? `${piste.ecoutes} écoute(s)` : ''].filter(Boolean).join(' · ');
+const imageDe = (piste) => piste?.pochette || 'icone-180.png';
 
-function afficherListe() {
-  const liste = $('liste');
-  liste.textContent = '';
-  const visibles = pistesDeLaVue(true);
-  visibles.forEach((piste) => {
-    const ligne = element('li', piste.id === courantId ? 'actif' : '');
-    ligne.dataset.id = piste.id;
-
-    const titre = element('button', 'morceau');
-    const vignette = element('img');
-    vignette.alt = '';
-    const texte = element('span', 'texte');
-    texte.append(element('span', 'nom'), element('small', 'infos'));
-    titre.append(vignette, texte);
-    titre.onclick = () => choisir(piste.id);
-
-    const plus = element('button', 'plus', '⋯');
-    plus.onclick = () => ouvrirMenu(piste);
-
-    ligne.append(titre, element('span', 'coeur'), plus);
-    liste.append(ligne);
-    majLigne(piste);
-  });
-
-  $('vide').hidden = visibles.length > 0;
-  $('vide').textContent = !pistes.length ? 'Aucune musique. Touche « Importer » et choisis des fichiers audio.'
-    : recherche ? 'Aucun résultat.'
-    : vue === 'favoris' ? 'Aucun favori. Touche ⋯ sur un morceau pour l’ajouter.'
-    : 'Playlist vide. Va dans « Tous les morceaux », touche ⋯ puis « Playlists… ».';
-  $('actions').hidden = visibles.length === 0;
-  $('outils').hidden = pistes.length === 0;
+function textes(nom, infos) {
+  const texte = element('span', 'texte');
+  texte.append(element('span', 'nom', nom), element('span', 'infos', infos));
+  return texte;
 }
 
+function image(source) {
+  const img = element('img');
+  img.alt = '';
+  img.src = source;
+  return img;
+}
+
+// Quatre pochettes ensemble, une seule, ou une icône si la liste est vide.
+function mosaique(conteneur, liste, ic = 'playlists') {
+  conteneur.textContent = '';
+  const avec = liste.filter((p) => p.pochette);
+  const images = avec.length >= 4 ? avec.slice(0, 4) : liste.length ? [avec[0] || liste[0]] : [];
+  conteneur.classList.toggle('seule', images.length < 2);
+  if (images.length) conteneur.append(...images.map((p) => image(imageDe(p))));
+  else conteneur.append(icone(ic));
+  return conteneur;
+}
+
+const infosDe = (piste, v) => [piste.artistes, piste.album,
+  v === 'top' || triDe(v) === 'ecoutes' ? pluriel(piste.ecoutes, 'écoute') : ''].filter(Boolean).join(' · ');
+
+function ligneMorceau(piste, v) {
+  const ligne = element('li', piste.id === courantId ? 'actif' : '');
+  ligne.dataset.id = piste.id;
+  ligne.dataset.vue = v;
+  const titre = element('button', 'morceau');
+  titre.append(image(imageDe(piste)), textes(piste.nom, infosDe(piste, v)));
+  titre.onclick = () => toucher(piste, v);
+  ligne.append(titre);
+  if (piste.favori) ligne.append(icone('coeur-plein'));
+  const plus = boutonIcone('points', `Options pour ${piste.nom}`, 'rond plus');
+  plus.onclick = () => ouvrirMenu(piste, v);
+  ligne.append(plus);
+  return ligne;
+}
+
+// Le morceau déjà en cours ouvre le lecteur au lieu de repartir du début.
+function toucher(piste, v) {
+  if (piste.id !== courantId) return choisir(piste.id, v);
+  if (audio.paused) demarrer();
+  ouvrirLecteur();
+}
+
+function ligneEnsemble(v, nom, liste, infos, classe = '') {
+  const ligne = element('li', 'ensemble');
+  const b = element('button', `morceau ${classe}`);
+  b.append(classe ? image(imageDe(liste.find((p) => p.pochette)))
+    : ICONES[v] ? mosaique(element('span'), [], ICONES[v]) : mosaique(element('span'), liste));
+  if (!classe) b.firstChild.classList.add('mosaique');
+  b.append(textes(nom, infos));
+  b.onclick = () => ouvrirVue(v);
+  ligne.append(b, icone('droite'));
+  return ligne;
+}
+
+// Met à jour un morceau partout où il est affiché (sa pochette arrive après la liste).
 function majLigne(piste) {
-  const ligne = document.querySelector(`#liste li[data-id="${piste.id}"]`);
-  if (!ligne) return;
-  ligne.querySelector('img').src = piste.pochette || 'icone-180.png';
-  ligne.querySelector('.nom').textContent = piste.nom;
-  ligne.querySelector('.infos').textContent = sousTitre(piste);
-  ligne.querySelector('.coeur').textContent = piste.favori ? '♥' : '';
-  ligne.querySelector('.plus').setAttribute('aria-label', `Options pour ${piste.nom}`);
+  document.querySelectorAll(`main [data-id="${piste.id}"]`).forEach((e) => {
+    e.querySelector('img').src = imageDe(piste);
+    e.querySelector('.nom').textContent = piste.nom;
+    e.querySelector('.infos').textContent = infosDe(piste, e.dataset.vue);
+  });
 }
 
-function afficherVues() {
-  if (!['tous', 'favoris', 'mix'].includes(vue) && !playlistAffichee()) vue = 'tous';
-  const choix = $('vue');
-  choix.textContent = '';
-  const option = (liste, valeur, texte) => {
-    const o = element('option', '', texte);
-    o.value = valeur;
-    liste.append(o);
+function majActif() {
+  document.querySelectorAll('main li[data-id]').forEach((e) => e.classList.toggle('actif', Number(e.dataset.id) === courantId));
+}
+
+/* ---------- Les écrans ---------- */
+
+function dessinerAccueil() {
+  $('bienvenue').hidden = !chargee || pistes.length > 0;
+  $('accueil-contenu').hidden = !pistes.length;
+  if (!pistes.length) return;
+  const carte = (nom, infos, visuel, action) => {
+    const b = element('button', 'vignette');
+    const t = textes(nom, infos);
+    b.append(visuel, ...t.childNodes);
+    b.onclick = action;
+    return b;
   };
-  option(choix, 'tous', 'Tous les morceaux');
-  option(choix, 'favoris', '♥ Favoris');
-  option(choix, 'mix', '★ Mix du jour');
-  playlists.forEach((p) => option(choix, p.id, p.nom));
-  choix.value = vue;
-
-  const tri = $('tri');
-  tri.textContent = '';
-  for (const [valeur, texte] of Object.entries(TRIS)) {
-    option(tri, valeur, valeur !== 'ajout' ? texte : playlistAffichee() ? 'Ordre de la playlist' : vue === 'mix' ? 'Ordre du mix' : texte);
-  }
-  tri.value = prefs.tri || 'ajout';
-  afficherDestinations();
-  $('renommer').hidden = $('retirer-playlist').hidden = !playlistAffichee();
+  $('recents').replaceChildren(...pistesDe('recents').slice(0, 12).map((p) => {
+    const b = carte(p.nom, infosDe(p, 'recents'), image(imageDe(p)), () => toucher(p, 'recents'));
+    b.dataset.id = p.id;
+    b.dataset.vue = 'recents';
+    return b;
+  }));
+  const nouvelle = carte('Nouvelle', 'Créer une playlist', mosaique(element('span', 'mosaique'), [], 'plus'), creerEtOuvrir);
+  nouvelle.id = 'accueil-nouvelle';
+  $('accueil-playlists').replaceChildren(...playlists.map((p) => {
+    const liste = pistesDe(p.id);
+    return carte(p.nom, pluriel(liste.length, 'musique'), mosaique(element('span', 'mosaique'), liste), () => ouvrirVue(p.id));
+  }), nouvelle);
 }
 
-function changerVue(nouvelle) {
-  vue = nouvelle;
-  afficherVues();
-  afficherListe();
+function dessinerMusiques() {
+  const titres = rayon === 'titres';
+  document.querySelectorAll('[data-rayon]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rayon === rayon)));
+  $('recherche-vider').hidden = !recherche;
+  $('liste').hidden = !titres;
+  $('groupes').hidden = titres;
+  $('tri').hidden = !titres || !pistes.length;
+
+  let n = 0;
+  if (titres) {
+    const liste = pistesDe('tous', true);
+    n = liste.length;
+    $('liste').replaceChildren(...liste.map((p) => ligneMorceau(p, 'tous')));
+  } else {
+    const groupes = filtrer(grouper(rayon), (g) => g.nom);
+    n = groupes.length;
+    const [prefixe, inconnu] = rayon === 'artistes' ? ['artiste:', 'Artiste inconnu'] : ['album:', ''];
+    $('groupes').replaceChildren(...groupes.map((g) =>
+      ligneEnsemble(prefixe + g.nom, g.nom || inconnu, g.pistes, pluriel(g.pistes.length, 'musique'), rayon === 'artistes' ? 'rondes' : 'carrees')));
+  }
+  $('actions').hidden = !titres || !n;
+  $('compte').textContent = titres && n ? `${pluriel(n, 'musique')} · ${TRIS[triDe('tous')]}` : '';
+  $('vide').hidden = !chargee || n > 0;
+  $('vide').textContent = !pistes.length ? 'Aucune musique pour le moment. Touche « Ajouter » en bas à droite.'
+    : recherche ? `Aucun résultat pour « ${recherche} ».`
+    : 'Aucun album renseigné. Pour en mettre un : ⋯ sur un morceau, puis « Modifier ».';
+}
+
+function dessinerPlaylists() {
+  const mix = pistesDe('mix');
+  $('playlists').replaceChildren(
+    ligneEnsemble('favoris', 'Favoris', [], pluriel(pistesDe('favoris').length, 'musique')),
+    ligneEnsemble('mix', 'Mix du jour', [], mix.length ? 'Une sélection différente chaque jour' : 'Vide pour le moment'),
+    ...playlists.map((p) => ligneEnsemble(p.id, p.nom, pistesDe(p.id), pluriel(pistesDe(p.id).length, 'musique')))
+  );
+}
+
+function dessinerDetail() {
+  const playlist = playlistDe(vue);
+  if (!playlist && vue.startsWith('p') && !NOMS[vue]) return allerA('playlists'); // playlist supprimée
+  const liste = pistesDe(vue);
+  if (!liste.length) reorganiser = false;
+  changerRetour();
+  $('detail-nom').textContent = nomDeVue(vue);
+  $('detail-compte').textContent = [pluriel(liste.length, 'musique'), vue === 'mix' ? 'change chaque jour' : '',
+    triDe(vue) !== 'ajout' ? TRIS[triDe(vue)] : ''].filter(Boolean).join(' · ');
+  mosaique($('detail-image'), liste, ICONES[vue]);
+  $('detail-options').hidden = !playlist && vue !== 'favoris';
+  $('detail-actions').hidden = !liste.length || reorganiser;
+  $('detail-outils').hidden = !playlist;
+  $('detail-ajouter').hidden = reorganiser;
+  $('detail-modifier').hidden = !liste.length;
+  $('detail-modifier').lastChild.textContent = reorganiser ? 'Terminé' : 'Réorganiser';
+  changerIcone($('detail-modifier'), reorganiser ? 'coche' : 'poignee');
+  $('detail-vide').hidden = liste.length > 0;
+  $('detail-vide').textContent = vue === 'favoris' ? 'Touche le cœur dans le lecteur pour retrouver ici tes morceaux préférés.'
+    : vue === 'top' ? 'Écoute quelques musiques : tes préférées apparaîtront ici.'
+    : playlist ? 'Cette playlist est vide. Touche « Ajouter » pour choisir des musiques.' : 'Rien ici pour le moment.';
+  $('detail-liste').replaceChildren(...liste.map((p) => (reorganiser ? ligneDeplacable(p, playlist) : ligneMorceau(p, vue))));
+}
+
+function changerRetour() {
+  $('detail-retour').lastChild.textContent = { accueil: 'Accueil', musiques: 'Musiques', playlists: 'Playlists' }[retour];
+}
+
+function dessinerAjouter() {
+  const reliee = !!localStorage.getItem(CLE_GITHUB);
+  $('connexion-absente').hidden = reliee;
+  $('ajout').hidden = !reliee;
+  afficherDestination();
+}
+
+function dessinerReglages() {
+  const reliee = !!localStorage.getItem(CLE_GITHUB);
+  $('pc-relie').hidden = !reliee;
+  $('pc-non-relie').hidden = reliee;
+}
+
+const DESSINS = {
+  accueil: dessinerAccueil, musiques: dessinerMusiques, playlists: dessinerPlaylists, detail: dessinerDetail,
+  ajouter: dessinerAjouter, reglages: dessinerReglages, stats: () => dessinerStats()
+};
+function dessiner() { DESSINS[page](); }
+
+function ouvrirVue(v) {
+  if (ONGLETS.includes(page)) retour = page;
+  vue = v;
+  reorganiser = false;
+  allerA('detail');
+}
+
+/* ---------- Tris ---------- */
+
+async function trier(v) {
+  const choix = Object.entries(TRIS).map(([valeur, texte]) =>
+    ({ valeur, texte: valeur === 'ajout' && playlistDe(v) ? 'Ordre de la playlist' : texte }));
+  const tri = await proposer('Trier par', choix, triDe(v));
+  if (!tri) return;
+  prefs.tris[v] = tri;
+  garderPrefs();
+  dessiner();
 }
 
 /* ---------- Favoris et écoutes ---------- */
 
 async function basculerFavori(piste) {
   await changerInfos(piste, { favori: !piste.favori });
-  afficherListe();
+  dire(piste.favori ? 'Ajouté à tes favoris' : 'Retiré de tes favoris');
+  dessiner();
   if (piste.id === courantId) majCourant();
 }
 
@@ -156,40 +335,22 @@ function compterEcoute() {
 /* ---------- Menu d'un morceau ---------- */
 
 let pisteDuMenu = null;
+let vueDuMenu = null;
 
-function ouvrirMenu(piste) {
+function ouvrirMenu(piste, v = null) {
   pisteDuMenu = piste;
+  vueDuMenu = v;
   $('menu-titre').textContent = piste.nom;
-  $('menu-favori').textContent = piste.favori ? 'Retirer des favoris' : 'Ajouter aux favoris';
-  const playlist = playlistAffichee();
-  const rang = playlist ? playlist.morceaux.indexOf(piste.id) : -1;
-  // Déplacer n'a de sens que si on voit la playlist dans son ordre.
-  const deplacable = playlist && (prefs.tri || 'ajout') === 'ajout' && !recherche;
-  $('menu-monter').hidden = !deplacable || rang === 0;
-  $('menu-descendre').hidden = !deplacable || rang === playlist.morceaux.length - 1;
-  $('menu-retirer').hidden = !playlist;
+  $('menu-artiste').textContent = piste.artistes || 'Artiste inconnu';
+  $('menu-image').src = imageDe(piste);
+  $('menu-favori').lastChild.textContent = piste.favori ? 'Retirer des favoris' : 'Ajouter aux favoris';
+  changerIcone($('menu-favori'), piste.favori ? 'coeur-plein' : 'coeur');
+  $('menu-ensuite').hidden = $('menu-file').hidden = piste.id === courantId;
+  $('menu-retirer').hidden = !playlistDe(v);
   $('menu').showModal();
 }
 
-async function deplacer(sens) {
-  const ids = playlistAffichee().morceaux;
-  const i = ids.indexOf(pisteDuMenu.id);
-  [ids[i], ids[i + sens]] = [ids[i + sens], ids[i]];
-  await garderPlaylists();
-  afficherListe();
-}
-
 /* ---------- Playlists ---------- */
-
-// Demande un nom ; renvoie null si annulé ou vide.
-function demanderNom(actuel = '') {
-  $('nom-saisie').value = actuel;
-  $('nom').returnValue = '';
-  $('nom').showModal();
-  return new Promise((resoudre) => {
-    $('nom').onclose = () => resoudre(($('nom').returnValue === 'ok' && $('nom-saisie').value.trim()) || null);
-  });
-}
 
 async function creerPlaylist() {
   const nom = await demanderNom();
@@ -200,59 +361,155 @@ async function creerPlaylist() {
   return playlist;
 }
 
+async function creerEtOuvrir() {
+  const playlist = await creerPlaylist();
+  if (playlist) ouvrirVue(playlist.id);
+}
+
+async function retirerDe(playlist, id) {
+  playlist.morceaux = playlist.morceaux.filter((x) => x !== id);
+  await garderPlaylists();
+  dessiner();
+}
+
+function ligneACocher(visuel, texte, coche, action) {
+  const ligne = element('label', 'coche');
+  const c = element('input');
+  c.type = 'checkbox';
+  c.checked = coche;
+  c.onchange = () => action(c.checked);
+  ligne.append(visuel, texte, c);
+  return ligne;
+}
+
+const ranger = async (playlist, id, dedans) => {
+  if (!dedans) return retirerDe(playlist, id);
+  playlist.morceaux.push(id);
+  await garderPlaylists();
+};
+
+// Un morceau, toutes les playlists.
 function afficherChoix() {
-  const liste = $('choix-liste');
-  liste.textContent = '';
-  playlists.forEach((playlist) => {
-    const ligne = element('label');
-    const coche = element('input');
-    coche.type = 'checkbox';
-    coche.checked = playlist.morceaux.includes(pisteDuMenu.id);
-    coche.onchange = async () => {
-      if (coche.checked) playlist.morceaux.push(pisteDuMenu.id);
-      else playlist.morceaux = playlist.morceaux.filter((id) => id !== pisteDuMenu.id);
-      await garderPlaylists();
-      afficherListe();
-    };
-    ligne.append(coche, element('span', '', playlist.nom));
-    liste.append(ligne);
-  });
-  if (!playlists.length) liste.append(element('p', 'aide', 'Pas encore de playlist.'));
+  const { id } = pisteDuMenu;
+  $('choix-liste').replaceChildren(...playlists.map((p) => ligneACocher(
+    mosaique(element('span', 'mosaique'), pistesDe(p.id)), element('span', 'nom', p.nom),
+    p.morceaux.includes(id), (dedans) => ranger(p, id, dedans)
+  )));
+}
+
+// Une playlist, tous les morceaux.
+function ouvrirSelection() {
+  const playlist = playlistDe(vue);
+  $('selection-liste').replaceChildren(...[...pistes].sort((a, b) => comparer(a.nom, b.nom)).map((p) => ligneACocher(
+    image(imageDe(p)), textes(p.nom, p.artistes), playlist.morceaux.includes(p.id), (dedans) => ranger(playlist, p.id, dedans)
+  )));
+  $('selection').showModal();
+  $('selection').scrollTop = 0;
+}
+
+async function optionsDeLaVue() {
+  const playlist = playlistDe(vue);
+  const choix = [{ valeur: 'trier', texte: 'Trier', ic: 'tri' }];
+  if (playlist) {
+    choix.push({ valeur: 'renommer', texte: 'Renommer', ic: 'crayon' },
+      { valeur: 'supprimer', texte: 'Supprimer la playlist', ic: 'corbeille', danger: true });
+  }
+  const action = await proposer(nomDeVue(vue), choix);
+  if (action === 'trier') return trier(vue);
+  if (action === 'renommer') {
+    const nom = await demanderNom(playlist.nom);
+    if (!nom) return;
+    playlist.nom = nom;
+    await garderPlaylists();
+    dessiner();
+  }
+  if (action === 'supprimer') {
+    if (!await confirmer(`Supprimer « ${playlist.nom} » ?`, 'Les musiques restent dans l’appli.', 'Supprimer la playlist')) return;
+    playlists.splice(playlists.indexOf(playlist), 1);
+    delete prefs.tris[playlist.id];
+    garderPrefs();
+    await garderPlaylists();
+    allerA('playlists');
+  }
+}
+
+function ligneDeplacable(piste, playlist) {
+  const ligne = element('li');
+  ligne.dataset.id = piste.id;
+  ligne.dataset.vue = playlist.id;
+  const enlever = boutonIcone('moins', `Retirer ${piste.nom}`, 'rond enlever');
+  enlever.onclick = () => retirerDe(playlist, piste.id);
+  const corps = element('span', 'morceau');
+  corps.append(image(imageDe(piste)), textes(piste.nom, infosDe(piste, playlist.id)));
+  const poignee = boutonIcone('poignee', `Déplacer ${piste.nom}`, 'rond poignee');
+  poignee.onpointerdown = (e) => glisser(e, ligne, poignee, playlist);
+  ligne.append(enlever, corps, poignee);
+  return ligne;
+}
+
+// On déplace les voisins autour du morceau tenu : le déplacer lui-même couperait le geste.
+function glisser(depart, ligne, poignee, playlist) {
+  depart.preventDefault();
+  poignee.setPointerCapture(depart.pointerId);
+  ligne.classList.add('saisie');
+  const ecran = $('page-detail');
+  const milieu = (e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; };
+  poignee.onpointermove = (e) => {
+    const bords = ecran.getBoundingClientRect();
+    if (e.clientY < bords.top + 70) ecran.scrollTop -= 10;
+    if (e.clientY > bords.bottom - 70) ecran.scrollTop += 10;
+    while (ligne.nextElementSibling && e.clientY > milieu(ligne.nextElementSibling)) ligne.before(ligne.nextElementSibling);
+    while (ligne.previousElementSibling && e.clientY < milieu(ligne.previousElementSibling)) ligne.after(ligne.previousElementSibling);
+  };
+  poignee.onpointerup = poignee.onpointercancel = () => {
+    poignee.onpointermove = poignee.onpointerup = poignee.onpointercancel = null;
+    ligne.classList.remove('saisie');
+    playlist.morceaux = [...ligne.parentNode.children].map((l) => Number(l.dataset.id));
+    garderPlaylists();
+  };
 }
 
 /* ---------- Modifier les infos ---------- */
 
 // Une photo de l'iPhone est très lourde : on la réduit avant de la garder.
 async function reduireImage(fichier) {
-  const image = await createImageBitmap(fichier);
-  const echelle = Math.min(1, 600 / Math.max(image.width, image.height));
+  const bitmap = await createImageBitmap(fichier);
+  const echelle = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
   const toile = element('canvas');
-  toile.width = Math.round(image.width * echelle);
-  toile.height = Math.round(image.height * echelle);
-  toile.getContext('2d').drawImage(image, 0, 0, toile.width, toile.height);
+  toile.width = Math.round(bitmap.width * echelle);
+  toile.height = Math.round(bitmap.height * echelle);
+  toile.getContext('2d').drawImage(bitmap, 0, 0, toile.width, toile.height);
   return new Promise((resoudre) => toile.toBlob(resoudre, 'image/jpeg', 0.85));
 }
 
 function ouvrirEdition(piste) {
+  let nouvelle = null;
   $('edit-titre').value = piste.nom;
   $('edit-artistes').value = piste.artistes;
   $('edit-album').value = piste.album;
   $('edit-image').value = '';
+  $('edit-apercu').src = imageDe(piste);
+  $('edit-image').onchange = async () => {
+    const fichier = $('edit-image').files[0];
+    if (!fichier) return;
+    try {
+      nouvelle = await reduireImage(fichier);
+      $('edit-apercu').src = URL.createObjectURL(nouvelle);
+    } catch { dire('Cette image est illisible.'); }
+  };
   $('edition').returnValue = '';
   $('edition').onclose = async () => {
+    if ($('edit-apercu').src.startsWith('blob:') && nouvelle) URL.revokeObjectURL($('edit-apercu').src);
     if ($('edition').returnValue !== 'ok' || !trouver(piste.id)) return;
     const changements = {
       titre: $('edit-titre').value.trim(),
       artistes: $('edit-artistes').value.split(',').map((a) => a.trim()).filter(Boolean).join(', '),
       album: $('edit-album').value.trim()
     };
-    const fichier = $('edit-image').files[0];
-    if (fichier) {
-      try { changements.image = await reduireImage(fichier); }
-      catch { $('message').textContent = 'Image illisible : la pochette n’a pas changé.'; }
-    }
+    if (nouvelle) changements.image = nouvelle;
     await changerInfos(piste, changements);
-    afficherListe();
+    dire('Modifications enregistrées');
+    dessiner();
     majCourant();
   };
   $('edition').showModal();
@@ -267,7 +524,7 @@ function contenuSauvegarde() {
   return {
     appli: 'ma-musique',
     morceaux: pistes.map((p) => {
-      const { id, image, ...infos } = p.infos;
+      const { id, image: photo, vignette, ...infos } = p.infos;
       return { fichier: empreinte(p), ...infos };
     }),
     playlists: playlists.map((l) => ({ nom: l.nom, morceaux: l.morceaux.map(trouver).filter(Boolean).map(empreinte) }))
@@ -294,8 +551,7 @@ async function restaurer(texte) {
     }
   }
   await garderPlaylists();
-  afficherVues();
-  afficherListe();
+  dessiner();
   majCourant();
   return retrouves;
 }
@@ -316,53 +572,50 @@ async function sauvegarder() {
 
 /* ---------- Branchements ---------- */
 
-$('recherche').oninput = (e) => { recherche = e.target.value.trim(); afficherListe(); };
-$('vue').onchange = (e) => changerVue(e.target.value);
-$('tri').onchange = (e) => { prefs.tri = e.target.value; garderPrefs(); afficherListe(); };
-$('nouvelle').onclick = async () => {
-  const playlist = await creerPlaylist();
-  if (playlist) changerVue(playlist.id);
-};
-$('renommer').onclick = async () => {
-  const playlist = playlistAffichee();
-  const nom = await demanderNom(playlist.nom);
-  if (!nom) return;
-  playlist.nom = nom;
-  await garderPlaylists();
-  afficherVues();
-};
-$('retirer-playlist').onclick = async () => {
-  const playlist = playlistAffichee();
-  if (!confirm(`Supprimer la playlist « ${playlist.nom} » ? Les musiques restent dans l’appli.`)) return;
-  playlists.splice(playlists.indexOf(playlist), 1);
-  await garderPlaylists();
-  changerVue('tous');
+$('accueil-hasard').onclick = () => toutLire(true, 'tous');
+document.querySelectorAll('[data-vue]').forEach((b) => { b.onclick = () => ouvrirVue(b.dataset.vue); });
+
+$('recherche').oninput = (e) => { recherche = e.target.value.trim(); dessiner(); };
+$('recherche-vider').onclick = () => { $('recherche').value = recherche = ''; dessiner(); };
+$('recherche').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+document.querySelectorAll('[data-rayon]').forEach((b) => { b.onclick = () => { rayon = b.dataset.rayon; dessiner(); }; });
+$('tri').onclick = () => trier('tous');
+$('tout').onclick = () => toutLire(false, 'tous', true);
+$('hasard').onclick = () => toutLire(true, 'tous', true);
+
+$('nouvelle').onclick = $('nouvelle-grand').onclick = creerEtOuvrir;
+$('detail-retour').onclick = () => allerA(retour);
+$('detail-options').onclick = optionsDeLaVue;
+$('detail-tout').onclick = () => toutLire(false, vue);
+$('detail-hasard').onclick = () => toutLire(true, vue);
+$('detail-ajouter').onclick = ouvrirSelection;
+$('selection').onclose = dessiner;
+$('detail-modifier').onclick = () => {
+  reorganiser = !reorganiser;
+  // On ne peut déplacer que dans l'ordre de la playlist.
+  if (reorganiser && triDe(vue) !== 'ajout') { prefs.tris[vue] = 'ajout'; garderPrefs(); }
+  dessiner();
 };
 
 $('menu-ensuite').onclick = () => { $('menu').close(); mettreEnFile(pisteDuMenu.id, true); };
 $('menu-file').onclick = () => { $('menu').close(); mettreEnFile(pisteDuMenu.id, false); };
 $('menu-favori').onclick = () => { $('menu').close(); basculerFavori(pisteDuMenu); };
-$('menu-playlists').onclick = () => { $('menu').close(); afficherChoix(); $('choix').showModal(); };
-$('menu-modifier').onclick = () => { $('menu').close(); ouvrirEdition(pisteDuMenu); };
-$('menu-monter').onclick = () => { $('menu').close(); deplacer(-1); };
-$('menu-descendre').onclick = () => { $('menu').close(); deplacer(1); };
-$('menu-retirer').onclick = async () => {
+$('menu-playlists').onclick = async () => {
   $('menu').close();
-  const playlist = playlistAffichee();
-  playlist.morceaux = playlist.morceaux.filter((id) => id !== pisteDuMenu.id);
-  await garderPlaylists();
-  afficherListe();
+  if (playlists.length) { afficherChoix(); $('choix').showModal(); }
+  else $('choix-nouvelle').onclick();
 };
+$('menu-modifier').onclick = () => { $('menu').close(); ouvrirEdition(pisteDuMenu); };
+$('menu-retirer').onclick = () => { $('menu').close(); retirerDe(playlistDe(vueDuMenu), pisteDuMenu.id); };
 $('menu-supprimer').onclick = () => { $('menu').close(); supprimer(pisteDuMenu); };
-$('menu-annuler').onclick = () => $('menu').close();
-$('choix-fini').onclick = () => $('choix').close();
+$('choix').onclose = dessiner;
 $('choix-nouvelle').onclick = async () => {
   const playlist = await creerPlaylist();
   if (!playlist) return;
   playlist.morceaux.push(pisteDuMenu.id);
   await garderPlaylists();
-  afficherVues();
-  afficherChoix();
+  if ($('choix').open) afficherChoix();
+  else { dire(`Rangé dans « ${playlist.nom} »`); dessiner(); }
 };
 $('coeur').onclick = () => { const piste = trouver(courantId); if (piste) basculerFavori(piste); };
 $('sauvegarder').onclick = sauvegarder;
@@ -370,23 +623,18 @@ $('restaurer').onchange = async (e) => {
   const fichier = e.target.files[0];
   e.target.value = '';
   if (!fichier) return;
-  try {
-    const n = await restaurer(await fichier.text());
-    $('message').textContent = `Sauvegarde restaurée (${n} morceau(x) retrouvé(s)).`;
-  } catch {
-    $('message').textContent = 'Ce fichier n’est pas une sauvegarde de Ma Musique.';
-  }
+  try { dire(`Sauvegarde restaurée : ${pluriel(await restaurer(await fichier.text()), 'musique')} à jour`); }
+  catch { dire('Ce fichier n’est pas une sauvegarde de Ma Musique.'); }
 };
 
 /* ---------- Démarrage ---------- */
 
 (async () => {
   $('reprise').checked = prefs.reprise;
-  $('vitesse').value = String(prefs.vitesse);
   reglerAleatoire(prefs.aleatoire);
   reglerRepetition(prefs.repetition);
-  $('actions').hidden = $('outils').hidden = true;
-  afficherVues();
+  reglerVitesse(prefs.vitesse);
+  allerA('accueil');
   afficherJournal();
   noter('ouverture de l\'appli');
   try {
@@ -394,10 +642,9 @@ $('restaurer').onchange = async (e) => {
     await charger();
     reprendre();
     if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
-    if (localStorage.getItem(CLE_GITHUB)) $('cle').placeholder = 'Clé enregistrée';
-    await recevoir();
+    await recevoir({ discret: true });
   } catch (erreur) {
-    $('message').textContent = 'Impossible d\'accéder au stockage du téléphone.';
+    dire('Impossible d\'accéder au stockage du téléphone.');
     noter(`stockage indisponible (${erreur && erreur.name})`);
   }
 })();

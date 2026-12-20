@@ -1,6 +1,5 @@
 'use strict';
 
-const $ = (id) => document.getElementById(id);
 const audio = $('audio');
 
 let base = null;
@@ -19,6 +18,7 @@ const prefs = Object.assign(
   { aleatoire: false, repetition: 'tout', vitesse: 1, reprise: false },
   JSON.parse(localStorage.getItem(CLE_PREFS) || '{}')
 );
+prefs.tris ??= { tous: prefs.tri || 'ajout' };   // un tri par liste
 const garderPrefs = () => localStorage.setItem(CLE_PREFS, JSON.stringify(prefs));
 const trouver = (id) => pistes.find((p) => p.id === id);
 
@@ -84,15 +84,18 @@ const versPiste = (m, infos = {}) => {
 // Dans les vidéos YouTube, le fichier ne contient souvent que le nom de la chaîne.
 const artistesDuNom = (nom) => (nom.includes(' - ') ? nom.split(' - ')[0].split(/ x /i).join(', ').trim() : '');
 
+// L'artiste est affiché à part : inutile de le répéter dans le titre.
+const titreDuNom = (nom) => nom.split(' - ').slice(1).join(' - ').trim() || nom;
+
 // Ce que tu as modifié à la main passe avant ce qui est écrit dans le fichier.
 function appliquerInfos(piste) {
   const { infos, etiquettes } = piste;
-  piste.nom = infos.titre || piste.original;
+  piste.nom = infos.titre || titreDuNom(piste.original);
   piste.artistes = infos.artistes ?? (artistesDuNom(piste.original) || etiquettes.artiste || '');
   piste.album = infos.album ?? etiquettes.album ?? '';
   piste.favori = !!infos.favori;
   piste.ecoutes = infos.ecoutes || 0;
-  const image = infos.image || etiquettes.pochette;
+  const image = infos.image || infos.vignette || etiquettes.pochette;
   if (piste.image !== image) {
     if (piste.pochette) URL.revokeObjectURL(piste.pochette);
     piste.image = image;
@@ -110,6 +113,11 @@ function preparerPiste(piste) {
       piste.etiquettes = etiquettes;
       appliquerInfos(piste);
       majLigne(piste);
+      // Une seule fois par morceau : pochette carrée et légère, sans bandes noires.
+      if (etiquettes.pochette && !piste.infos.vignette) {
+        await changerInfos(piste, { vignette: await recadrer(etiquettes.pochette) });
+        majLigne(piste);
+      }
       if (piste.id === courantId) majCourant();
     } catch { /* fichier sans informations lisibles */ }
   });
@@ -123,7 +131,7 @@ function ajouter(morceau) {
     ordre.push(piste.id);
   }
   preparerPiste(piste);
-  afficherListe();
+  dessiner();
 }
 
 async function charger() {
@@ -132,17 +140,17 @@ async function charger() {
   const parId = new Map(infos.map((i) => [i.id, i]));
   playlists = parId.get('playlists')?.liste || [];
   pistes = morceaux.map((m) => versPiste(m, parId.get(m.id)));
-  afficherVues();
-  afficherListe();
+  chargee = true;
+  dessiner();
   pistes.forEach(preparerPiste);
-  preparation = preparation.then(afficherListe); // tri par artiste ou album, une fois tout lu
+  preparation = preparation.then(dessiner); // artistes, albums et pochettes, une fois tout lus
 }
 
 async function importer(fichiers) {
   let ajoutes = 0;
   let echecs = 0;
   for (const fichier of fichiers) {
-    $('message').textContent = `Import ${ajoutes + echecs + 1} sur ${fichiers.length}…`;
+    dire(`Import ${ajoutes + echecs + 1} sur ${fichiers.length}…`);
     const morceau = {
       nom: fichier.name.replace(/\.[^.]+$/, ''),
       blob: fichier,
@@ -157,12 +165,12 @@ async function importer(fichiers) {
       noter(`import raté : ${fichier.name} (${erreur && erreur.name})`);
     }
   }
-  $('message').textContent = `${ajoutes} musique(s) importée(s)` + (echecs ? `, ${echecs} en échec (place insuffisante ?)` : '') + '.';
+  dire(pluriel(ajoutes, 'musique') + (ajoutes > 1 ? ' ajoutées' : ' ajoutée') + (echecs ? `, ${echecs} en échec (plus de place ?)` : ''));
   noter(`import : ${ajoutes} réussi(s), ${echecs} raté(s)`);
 }
 
 async function supprimer(piste) {
-  if (!confirm(`Supprimer « ${piste.nom} » de l'appli ?`)) return;
+  if (!await confirmer(`Supprimer « ${piste.nom} » ?`, 'La musique sera effacée de ce téléphone.', 'Supprimer')) return;
   await transaction('readwrite', (s) => s.delete(piste.id));
   await oublierInfos(piste.id);
   source = source.filter((id) => id !== piste.id);
@@ -177,14 +185,15 @@ async function supprimer(piste) {
     courantId = null;
     audio.removeAttribute('src');
     audio.load();
-    $('progression').value = 0;
+    afficherAvance(0);
     $('position').textContent = $('duree').textContent = '0:00';
     majCourant();
     majBouton();
   }
   URL.revokeObjectURL(piste.url);
   if (piste.pochette) URL.revokeObjectURL(piste.pochette);
-  afficherListe();
+  dire('Musique supprimée');
+  dessiner();
   garderPosition();
 }
 
@@ -220,7 +229,7 @@ function charger_piste(id) {
   audio.src = piste.url;
   audio.defaultPlaybackRate = audio.playbackRate = prefs.vitesse;
   majCourant();
-  afficherListe();
+  majActif();
   return piste;
 }
 
@@ -232,20 +241,19 @@ function lire(id) {
   garderPosition();
 }
 
-// Toucher un morceau lit la liste affichée (sans le filtre de recherche).
-function choisir(id) {
-  contexte = vue;
-  source = idsDeLaVue(false);
+// Lit un morceau, puis la suite de la liste où on l'a touché (sans le filtre de recherche).
+function choisir(id, v = 'tous') {
+  contexte = v;
+  source = idsDe(v);
   composerOrdre(id);
   lire(id);
 }
 
-// « Tout lire » et « Aléatoire » lisent ce qui est à l'écran.
-function toutLire(aleatoire) {
-  const ids = idsDeLaVue(true);
+function toutLire(aleatoire, v = 'tous', avecRecherche = false) {
+  const ids = idsDe(v, avecRecherche);
   if (!ids.length) return;
   reglerAleatoire(aleatoire);
-  contexte = vue;
+  contexte = v;
   source = ids;
   composerOrdre(null);
   pos = 0;
@@ -289,11 +297,29 @@ function reglerAleatoire(actif) {
   $('aleatoire').setAttribute('aria-pressed', String(actif));
 }
 
+const TEXTES_REPETITION = {
+  tout: 'Répète toute la liste', un: 'Répète ce morceau', non: 'S’arrête à la fin de la liste'
+};
+
 function reglerRepetition(mode) {
   prefs.repetition = mode;
   garderPrefs();
   audio.loop = mode === 'un' && minuterie !== 'fin';
-  $('repetition').textContent = `Répéter : ${{ non: 'non', tout: 'tout', un: 'ce morceau' }[mode]}`;
+  changerIcone($('repetition'), mode === 'un' ? 'repeter-un' : 'repeter');
+  $('repetition').setAttribute('aria-pressed', String(mode !== 'non'));
+  $('repetition').setAttribute('aria-label', TEXTES_REPETITION[mode]);
+}
+
+const VITESSES = [0.75, 0.9, 1, 1.1, 1.25, 1.5];
+const texteVitesse = (v) => (v === 1 ? 'Normale' : `${String(v).replace('.', ',')} ×`);
+
+function reglerVitesse(valeur) {
+  prefs.vitesse = valeur;
+  garderPrefs();
+  audio.defaultPlaybackRate = audio.playbackRate = valeur;
+  $('vitesse').lastChild.textContent = valeur === 1 ? 'Vitesse' : texteVitesse(valeur);
+  $('vitesse').setAttribute('aria-pressed', String(valeur !== 1));
+  majPosition();
 }
 
 /* ---------- File d'attente ---------- */
@@ -302,7 +328,7 @@ function mettreEnFile(id, enPremier) {
   if (courantId === null) return choisir(id);
   if (enPremier) file.unshift(id);
   else file.push(id);
-  $('message').textContent = enPremier ? 'Sera lu ensuite.' : 'Ajouté à la file d’attente.';
+  dire(enPremier ? 'Sera lu juste après' : 'Ajouté à la suite');
   afficherSuite();
   garderPosition();
 }
@@ -316,7 +342,6 @@ function reglerMinuterie(valeur) {
   minuterie = valeur === 'fin' ? 'fin' : Number(valeur) ? Date.now() + Number(valeur) * 60000 : null;
   if (typeof minuterie === 'number') alarme = setTimeout(verifierMinuterie, minuterie - Date.now());
   audio.loop = prefs.repetition === 'un' && minuterie !== 'fin';
-  $('minuterie').value = String(valeur);
   afficherReste();
 }
 
@@ -335,8 +360,9 @@ function verifierMinuterie() {
 
 function afficherReste() {
   $('reste').textContent = typeof minuterie === 'number'
-    ? `Arrêt dans ${Math.max(1, Math.ceil((minuterie - Date.now()) / 60000))} min.`
-    : minuterie === 'fin' ? 'Arrêt à la fin du morceau.' : '';
+    ? `${Math.max(1, Math.ceil((minuterie - Date.now()) / 60000))} min`
+    : minuterie === 'fin' ? 'Fin du titre' : 'Arrêt auto';
+  $('minuterie').setAttribute('aria-pressed', String(minuterie !== null));
 }
 
 /* ---------- Reprise ---------- */
@@ -374,10 +400,16 @@ function reprendre() {
 
 function majCourant() {
   const piste = trouver(courantId);
-  const nom = piste ? piste.nom : 'Rien en lecture';
-  document.querySelectorAll('#mini .titre, #lecteur .titre, #voiture .titre').forEach((e) => { e.textContent = nom; });
+  document.querySelectorAll('#mini .titre, #lecteur .titre, #voiture .titre').forEach((e) => { e.textContent = piste?.nom || ''; });
+  document.querySelectorAll('#mini .artiste, #lecteur .artiste, #voiture .artiste').forEach((e) => { e.textContent = piste?.artistes || ''; });
   document.querySelector('#mini .pochette').src = piste?.pochette || 'icone-180.png';
   document.querySelector('#lecteur .pochette').src = piste?.pochette || 'icone-512.png';
+  $('mini').hidden = !piste;
+  if (!piste) $('lecteur').hidden = true;
+  $('provenance').textContent = nomDeVue(contexte);
+  $('coeur').setAttribute('aria-pressed', String(!!piste?.favori));
+  changerIcone($('coeur'), piste?.favori ? 'coeur-plein' : 'coeur');
+  if (piste) teinter(piste);
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = piste ? new MediaMetadata({
       title: piste.nom,
@@ -386,18 +418,40 @@ function majCourant() {
       artwork: [{ src: piste.pochette || new URL('icone-512.png', location.href).href, sizes: '512x512' }]
     }) : null;
   }
-  document.querySelectorAll('#lecteur .artiste, #voiture .artiste').forEach((e) => { e.textContent = piste?.artistes || ''; });
-  $('coeur').hidden = !piste;
-  $('coeur').textContent = piste?.favori ? '♥ Dans tes favoris' : '♡ Ajouter aux favoris';
-  $('coeur').setAttribute('aria-pressed', String(!!piste?.favori));
   afficherSuite();
 }
 
-function element(balise, classe, texte) {
-  const e = document.createElement(balise);
-  if (classe) e.className = classe;
-  if (texte) e.textContent = texte;
-  return e;
+// Le fond du lecteur reprend la couleur la plus présente de la pochette, assez sombre pour lire dessus.
+async function teinter(piste) {
+  const { image } = piste;
+  if (!piste.teinte || piste.teinte.image !== image) {
+    let couleur = '';
+    if (image) {
+      try {
+        const toile = document.createElement('canvas');
+        toile.width = toile.height = 24;
+        const dessin = toile.getContext('2d', { willReadFrequently: true });
+        dessin.drawImage(await createImageBitmap(image), 0, 0, 24, 24);
+        couleur = couleurDominante(dessin.getImageData(0, 0, 24, 24).data);
+      } catch { /* image illisible : teinte par défaut */ }
+    }
+    piste.teinte = { image, couleur };
+  }
+  if (piste.id === courantId) $('lecteur').style.setProperty('--teinte', piste.teinte.couleur || '#3b2d7a');
+}
+
+function couleurDominante(pixels) {
+  // Les pixels vifs comptent plus que les gris, les blancs et les noirs.
+  let [r, v, b, total] = [0, 0, 0, 0];
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [pr, pv, pb] = pixels.subarray(i, i + 3);
+    const poids = (Math.max(pr, pv, pb) - Math.min(pr, pv, pb)) ** 2 + 20;
+    r += pr * poids; v += pv * poids; b += pb * poids; total += poids;
+  }
+  [r, v, b] = [r / total, v / total, b / total];
+  const lumiere = (0.2126 * r + 0.7152 * v + 0.0722 * b) || 1;
+  const facteur = Math.min(1, 62 / lumiere);
+  return `rgb(${[r, v, b].map((c) => Math.round(c * facteur)).join(' ')})`;
 }
 
 function afficherSuite() {
@@ -411,7 +465,8 @@ function afficherSuite() {
     const piste = trouver(id);
     if (!piste) continue;
     const ligne = element('li');
-    const titre = element('button', 'morceau', piste.nom);
+    const titre = element('button', 'morceau');
+    titre.append(image(imageDe(piste)), textes(piste.nom, [piste.artistes, rang !== null ? 'ajouté par toi' : ''].filter(Boolean).join(' · ')));
     titre.onclick = () => {
       if (rang !== null) file.splice(rang, 1);
       else pos = ordre.indexOf(id);
@@ -419,21 +474,28 @@ function afficherSuite() {
     };
     ligne.append(titre);
     if (rang !== null) {
-      const retirer = element('button', 'plus', '✕');
-      retirer.setAttribute('aria-label', `Retirer ${piste.nom} de la file`);
+      const retirer = boutonIcone('croix', `Retirer ${piste.nom} de la suite`, 'rond plus');
       retirer.onclick = () => { file.splice(rang, 1); afficherSuite(); garderPosition(); };
-      ligne.append(element('small', 'aide', 'file'), retirer);
+      ligne.append(retirer);
     }
     suite.append(ligne);
   }
-  if (!suite.children.length) suite.append(element('li', 'aide', 'Rien après ce morceau.'));
+  if (!suite.children.length) {
+    suite.append(element('li', 'vide', prefs.repetition === 'non' ? 'Rien après ce morceau.' : 'Ensuite, la liste recommence.'));
+  }
 }
 
 function majBouton() {
   document.querySelectorAll('.lecture').forEach((b) => {
-    b.textContent = audio.paused ? '▶\uFE0E' : '⏸\uFE0E';
+    changerIcone(b, audio.paused ? 'lecture' : 'pause');
     b.setAttribute('aria-label', audio.paused ? 'Lecture' : 'Pause');
   });
+}
+
+function afficherAvance(part) {
+  $('progression').value = part * 1000;
+  $('progression').style.setProperty('--avance', part * 100);
+  $('mini').style.setProperty('--avance', part * 100);
 }
 
 const minutes = (s) => Number.isFinite(s)
@@ -460,24 +522,53 @@ $('fichiers').onchange = async (e) => {
 document.querySelectorAll('.lecture').forEach((b) => { b.onclick = basculer; });
 document.querySelectorAll('.suivant').forEach((b) => { b.onclick = () => suivant(); });
 $('precedent').onclick = precedent;
-$('ouvrir').onclick = () => { $('lecteur').hidden = false; afficherSuite(); afficherReste(); };
-$('fermer').onclick = () => { $('lecteur').hidden = true; };
-$('tout').onclick = () => toutLire(false);
-$('hasard').onclick = () => toutLire(true);
+function ouvrirLecteur() {
+  $('lecteur').hidden = false;
+  afficherReste();
+}
+function fermerLecteur() { $('lecteur').hidden = true; }
+$('ouvrir').onclick = ouvrirLecteur;
+$('fermer').onclick = fermerLecteur;
+$('lecteur-options').onclick = () => { const piste = trouver(courantId); if (piste) ouvrirMenu(piste); };
+$('ouvrir-file').onclick = () => { afficherSuite(); $('file').showModal(); };
+
+// Glisser vers le bas ferme le lecteur, comme dans les autres applis de musique.
+let toucheDepart = null;
+$('lecteur').addEventListener('touchstart', (e) => {
+  toucheDepart = e.touches.length === 1 && e.target !== $('progression') ? e.touches[0] : null;
+}, { passive: true });
+$('lecteur').addEventListener('touchend', (e) => {
+  if (!toucheDepart) return;
+  const fin = e.changedTouches[0];
+  const bas = fin.clientY - toucheDepart.clientY;
+  if (bas > 90 && bas > 2 * Math.abs(fin.clientX - toucheDepart.clientX)) fermerLecteur();
+}, { passive: true });
+
 $('aleatoire').onclick = () => {
   reglerAleatoire(!prefs.aleatoire);
   composerOrdre(courantId);
   afficherSuite();
   garderPosition();
+  dire(prefs.aleatoire ? 'Lecture aléatoire activée' : 'Lecture dans l’ordre');
 };
-$('repetition').onclick = () => reglerRepetition({ tout: 'un', un: 'non', non: 'tout' }[prefs.repetition]);
-$('vitesse').onchange = (e) => {
-  prefs.vitesse = Number(e.target.value);
-  garderPrefs();
-  audio.defaultPlaybackRate = audio.playbackRate = prefs.vitesse;
-  majPosition();
+$('repetition').onclick = () => {
+  reglerRepetition({ tout: 'un', un: 'non', non: 'tout' }[prefs.repetition]);
+  dire(TEXTES_REPETITION[prefs.repetition]);
 };
-$('minuterie').onchange = (e) => reglerMinuterie(e.target.value);
+$('vitesse').onclick = async () => {
+  const valeur = await proposer('Vitesse de lecture', VITESSES.map((v) => ({ valeur: v, texte: texteVitesse(v) })), prefs.vitesse);
+  if (valeur) reglerVitesse(valeur);
+};
+$('minuterie').onclick = async () => {
+  const choix = [
+    { valeur: '0', texte: 'Ne pas arrêter' }, { valeur: '15', texte: 'Dans 15 minutes' },
+    { valeur: '30', texte: 'Dans 30 minutes' }, { valeur: '60', texte: 'Dans 1 heure' },
+    { valeur: 'fin', texte: 'À la fin de ce morceau' }
+  ];
+  const actuel = minuterie === null ? '0' : minuterie === 'fin' ? 'fin' : undefined;
+  const valeur = await proposer('Arrêter la musique toute seule', choix, actuel);
+  if (valeur !== undefined) reglerMinuterie(valeur);
+};
 $('reprise').onchange = (e) => {
   prefs.reprise = e.target.checked;
   garderPrefs();
@@ -485,7 +576,9 @@ $('reprise').onchange = (e) => {
   else localStorage.removeItem(CLE_REPRISE);
 };
 $('progression').oninput = (e) => {
-  if (Number.isFinite(audio.duration)) audio.currentTime = (e.target.value / 1000) * audio.duration;
+  if (!Number.isFinite(audio.duration)) return;
+  audio.currentTime = (e.target.value / 1000) * audio.duration;
+  afficherAvance(e.target.value / 1000);
 };
 $('effacer').onclick = () => { localStorage.removeItem(CLE_JOURNAL); afficherJournal(); };
 $('copier').onclick = async () => {
@@ -517,7 +610,7 @@ audio.onloadedmetadata = () => {
 };
 audio.ontimeupdate = () => {
   $('position').textContent = minutes(audio.currentTime);
-  if (audio.duration) $('progression').value = (audio.currentTime / audio.duration) * 1000;
+  if (audio.duration) afficherAvance(audio.currentTime / audio.duration);
   verifierMinuterie();
   compterEcoute();
   if (!$('lecteur').hidden) afficherReste();

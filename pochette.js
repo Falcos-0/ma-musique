@@ -62,3 +62,29 @@ async function lireEtiquettes(fichier) {
   }
   return infos;
 }
+
+// Les miniatures YouTube ont souvent des bandes noires en haut et en bas : on les enlève et on
+// garde un carré au centre.
+async function recadrer(image) {
+  const source = await createImageBitmap(image);
+  const { width: l, height: h } = source;
+  const toile = document.createElement('canvas');
+  const dessin = toile.getContext('2d', { willReadFrequently: true });
+  toile.width = 32;
+  toile.height = 120;
+  dessin.drawImage(source, 0, 0, 32, 120);
+  const pixels = dessin.getImageData(0, 0, 32, 120).data;
+  const noire = (y) => {
+    for (let i = y * 128; i < (y + 1) * 128; i += 4) if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 60) return false;
+    return true;
+  };
+  let bande = 0;
+  while (bande < 24 && noire(bande) && noire(119 - bande)) bande++;
+  if (bande) bande++;   // la ligne de transition est encore un peu sombre
+  const hauteur = h * (1 - (2 * bande) / 120);
+  const cote = Math.min(l, hauteur);
+  toile.width = toile.height = Math.min(600, Math.round(cote));
+  dessin.drawImage(source, (l - cote) / 2, (h - cote) / 2, cote, cote, 0, 0, toile.width, toile.width);
+  source.close();
+  return new Promise((resoudre) => toile.toBlob(resoudre, 'image/jpeg', 0.88));
+}

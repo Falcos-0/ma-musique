@@ -7,200 +7,371 @@
   <meta name="apple-mobile-web-app-title" content="Ma Musique">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101014" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f4f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f0e13" media="(prefers-color-scheme: dark)">
   <title>Ma Musique</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icone-180.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>Ma Musique <small>v5</small></h1>
-    <label class="bouton principal">
-      Importer
-      <input id="fichiers" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
-    </label>
-  </header>
+  <!-- Icônes : affichées par interface.js partout où il y a data-ic="nom" -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-accueil" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4.500v-6h-5v6H5a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-musiques" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></symbol>
+    <symbol id="i-playlists" viewBox="0 0 24 24"><path d="M4 6h16M4 12h8M4 18h8"/><path d="M16 12.500l5 3-5 3z" fill="currentColor"/></symbol>
+    <symbol id="i-ajouter" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-moins" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+    <symbol id="i-reglages" viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.500"/><circle cx="9" cy="17" r="2.500"/></symbol>
+    <symbol id="i-loupe" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20 20"/></symbol>
+    <symbol id="i-points" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.900"/><circle cx="12" cy="12" r="1.900"/><circle cx="19" cy="12" r="1.900"/></g></symbol>
+    <symbol id="i-lecture" viewBox="0 0 24 24"><path d="M8 5.200v13.600L19 12z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="6" y="4.500" width="4.200" height="15" rx="1.300"/><rect x="13.800" y="4.500" width="4.200" height="15" rx="1.300"/></g></symbol>
+    <symbol id="i-suivant" viewBox="0 0 24 24"><path d="M5 6v12l9.500-6z" fill="currentColor"/><path d="M18.500 6v12"/></symbol>
+    <symbol id="i-precedent" viewBox="0 0 24 24"><path d="M19 6v12l-9.500-6z" fill="currentColor"/><path d="M5.500 6v12"/></symbol>
+    <symbol id="i-aleatoire" viewBox="0 0 24 24"><path d="M3 7h3.500c5 0 6 10 11 10H21M3 17h3.500c2 0 3.200-1.600 4.200-3.400M13.300 10.400C14.300 8.600 15.500 7 17.500 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></symbol>
+    <symbol id="i-repeter" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/></symbol>
+    <symbol id="i-repeter-un" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3M11 10.500l1.500-1v5"/></symbol>
+    <symbol id="i-coeur" viewBox="0 0 24 24"><path d="M12 20c-1.500-1-8-5-9-9.500C2.300 7.200 4.500 4.500 7.500 4.500c2 0 3.500 1.100 4.500 2.700 1-1.600 2.500-2.700 4.500-2.700 3 0 5.200 2.700 4.500 6C20 15 13.500 19 12 20z"/></symbol>
+    <symbol id="i-coeur-plein" viewBox="0 0 24 24"><path d="M12 20c-1.500-1-8-5-9-9.500C2.300 7.200 4.500 4.500 7.500 4.500c2 0 3.500 1.100 4.500 2.700 1-1.600 2.500-2.700 4.500-2.700 3 0 5.200 2.700 4.500 6C20 15 13.500 19 12 20z" fill="currentColor"/></symbol>
+    <symbol id="i-bas" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="i-droite" viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></symbol>
+    <symbol id="i-gauche" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-lune" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4 7 7 0 0 0 20 14.500z"/></symbol>
+    <symbol id="i-vitesse" viewBox="0 0 24 24"><path d="M5 18.500a9 9 0 1 1 14 0M12 13.500l4-4.500"/></symbol>
+    <symbol id="i-voiture" viewBox="0 0 24 24"><path d="M4 16.500V12l2-5.500a1.500 1.500 0 0 1 1.400-1h9.200a1.500 1.500 0 0 1 1.400 1l2 5.500v4.500zM4 12h16M6 16.500V19M18 16.500V19"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="i-tri" viewBox="0 0 24 24"><path d="M7 5v14M3.500 15.500L7 19l3.500-3.500M14 7h7M14 12h5M14 17h3"/></symbol>
+    <symbol id="i-crayon" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500 19.500 8 8.500 19z"/></symbol>
+    <symbol id="i-corbeille" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4.500h6V7M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-coche" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+    <symbol id="i-croix" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-mix" viewBox="0 0 24 24"><path d="M11 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/><path d="M19 3v4M17 5h4"/></symbol>
+    <symbol id="i-lien" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
+    <symbol id="i-dossier" viewBox="0 0 24 24"><path d="M3.500 7A1.500 1.500 0 0 1 5 5.500h4L11 8h8a1.500 1.500 0 0 1 1.500 1.500V17a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 17z"/></symbol>
+    <symbol id="i-artiste" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c.8-4 3.800-6 7.500-6s6.700 2 7.500 6"/></symbol>
+    <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V5M19 20v-10"/></symbol>
+    <symbol id="i-poignee" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+    <symbol id="i-ensuite" viewBox="0 0 24 24"><path d="M4 12h9M4 18h16"/><path d="M4 4.500v4l3.500-2z" fill="currentColor"/><path d="M11 6.500h9"/></symbol>
+    <symbol id="i-sauver" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
+    <symbol id="i-restaurer" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 20h14"/></symbol>
+    <symbol id="i-actualiser" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500"/></symbol>
+  </svg>
 
   <main>
-    <p id="message" role="status"></p>
-    <p id="vide">Aucune musique. Touche « Importer » et choisis des fichiers audio.</p>
-    <details id="ajout">
-      <summary>＋ Ajouter avec un lien</summary>
-      <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle un lien YouTube" aria-label="Lien YouTube">
-      <label class="ligne">Ranger dans <select id="destination"></select></label>
-      <input id="destination-nom" type="text" maxlength="60" autocomplete="off" placeholder="Nom de la nouvelle playlist" aria-label="Nom de la nouvelle playlist" hidden>
-      <div class="rangee"><button id="envoyer" class="bouton principal">Envoyer au PC</button></div>
-      <ul id="attente"></ul>
-      <p class="aide">Ta clé GitHub, limitée au dépôt privé « ma-musique-prive », avec le droit « Contents : Read and write ». Elle reste sur ce téléphone.</p>
-      <input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
-      <div class="rangee">
-        <button id="recevoir" class="bouton">Récupérer</button>
-        <button id="oublier" class="bouton">Oublier la clé</button>
+    <!-- Accueil -->
+    <section class="page" id="page-accueil">
+      <header class="entete">
+        <h1>Ma Musique</h1>
+        <button class="rond" data-ic="reglages" data-aller="reglages" aria-label="Réglages"></button>
+      </header>
+      <div id="bienvenue" hidden>
+        <img src="icone-512.png" alt="">
+        <h2>Ajoute ta première musique</h2>
+        <p>Elle restera sur ton téléphone : sans pub, et même sans internet.</p>
+        <button class="bouton principal" data-ic="lien" data-aller="ajouter">Avec un lien YouTube</button>
+        <label class="bouton" data-ic="dossier" for="fichiers" role="button">Depuis mes fichiers</label>
       </div>
-    </details>
-
-    <div id="outils">
-      <input id="recherche" type="search" placeholder="Rechercher un titre, un artiste, un album" autocomplete="off" aria-label="Rechercher">
-      <div class="rangee">
-        <select id="vue" aria-label="Liste affichée"></select>
-        <select id="tri" aria-label="Trier par"></select>
+      <div id="accueil-contenu">
+        <button id="accueil-hasard" class="bouton principal grand" data-ic="aleatoire">Lecture aléatoire</button>
+        <div class="raccourcis">
+          <button data-vue="mix" data-ic="mix">Mix du jour</button>
+          <button data-vue="favoris" data-ic="coeur-plein">Favoris</button>
+          <button data-vue="top" data-ic="stats">Plus écoutés</button>
+        </div>
+        <h2>Ajoutés récemment</h2>
+        <div id="recents" class="defile"></div>
+        <h2>Tes playlists</h2>
+        <div id="accueil-playlists" class="defile"></div>
       </div>
-      <div class="rangee">
-        <button id="nouvelle" class="bouton">＋ Playlist</button>
-        <button id="renommer" class="bouton">Renommer</button>
-        <button id="retirer-playlist" class="bouton danger">Supprimer la playlist</button>
+    </section>
+
+    <!-- Musiques -->
+    <section class="page" id="page-musiques" hidden>
+      <header class="entete">
+        <h1>Musiques</h1>
+        <button id="tri" class="rond" data-ic="tri" aria-label="Trier"></button>
+      </header>
+      <div class="champ" data-ic="loupe">
+        <input id="recherche" type="search" placeholder="Titre, artiste ou album" autocomplete="off" aria-label="Rechercher">
+        <button id="recherche-vider" data-ic="croix" aria-label="Effacer la recherche" hidden></button>
       </div>
-    </div>
-    <div class="rangee" id="actions">
-      <button id="tout" class="bouton">▶&#xFE0E; Tout lire</button>
-      <button id="hasard" class="bouton">⤮ Aléatoire</button>
-    </div>
-    <ul id="liste"></ul>
-
-    <details>
-      <summary>Réglages</summary>
-      <label class="ligne"><input id="reprise" type="checkbox"> Reprendre où j'en étais à la réouverture</label>
-      <label class="ligne">Thème
-        <select id="theme">
-          <option value="">Comme le téléphone</option>
-          <option value="light">Clair</option>
-          <option value="dark">Sombre</option>
-        </select>
-      </label>
-      <div class="ligne">Couleur <span id="couleurs"></span></div>
-    </details>
-
-    <details>
-      <summary>Sauvegarde (facultatif)</summary>
-      <p class="aide">Enregistre tes playlists, favoris et titres modifiés dans un petit fichier. Les musiques et les pochettes choisies n'y sont pas.</p>
-      <div class="rangee">
-        <button id="sauvegarder" class="bouton">Sauvegarder</button>
-        <label class="bouton">Restaurer<input id="restaurer" type="file" accept=".json,application/json"></label>
+      <div class="segments" id="rayons" role="group" aria-label="Classer par">
+        <button data-rayon="titres" aria-pressed="true">Titres</button>
+        <button data-rayon="artistes" aria-pressed="false">Artistes</button>
+        <button data-rayon="albums" aria-pressed="false">Albums</button>
       </div>
-    </details>
+      <div class="duo" id="actions">
+        <button id="tout" class="bouton" data-ic="lecture">Tout lire</button>
+        <button id="hasard" class="bouton" data-ic="aleatoire">Aléatoire</button>
+      </div>
+      <p id="vide" class="vide" hidden></p>
+      <ul id="liste" class="morceaux"></ul>
+      <ul id="groupes" class="morceaux" hidden></ul>
+      <p id="compte" class="aide centre"></p>
+    </section>
 
-    <details id="statistiques">
-      <summary>Statistiques</summary>
+    <!-- Playlists -->
+    <section class="page" id="page-playlists" hidden>
+      <header class="entete">
+        <h1>Playlists</h1>
+        <button id="nouvelle" class="rond" data-ic="plus" aria-label="Nouvelle playlist"></button>
+      </header>
+      <ul id="playlists" class="morceaux"></ul>
+      <button id="nouvelle-grand" class="bouton large" data-ic="plus">Nouvelle playlist</button>
+    </section>
+
+    <!-- Contenu d'une playlist, des favoris, d'un artiste… -->
+    <section class="page" id="page-detail" hidden>
+      <header class="entete fine">
+        <button class="retour" id="detail-retour" data-ic="gauche">Retour</button>
+        <button id="detail-options" class="rond" data-ic="points" aria-label="Options de la playlist"></button>
+      </header>
+      <div class="affiche">
+        <div id="detail-image" class="mosaique"></div>
+        <h1 id="detail-nom"></h1>
+        <p id="detail-compte" class="aide"></p>
+      </div>
+      <div class="duo" id="detail-actions">
+        <button id="detail-tout" class="bouton principal" data-ic="lecture">Lire</button>
+        <button id="detail-hasard" class="bouton" data-ic="aleatoire">Aléatoire</button>
+      </div>
+      <div class="duo petit" id="detail-outils">
+        <button id="detail-ajouter" class="bouton" data-ic="plus">Ajouter</button>
+        <button id="detail-modifier" class="bouton" data-ic="poignee">Réorganiser</button>
+      </div>
+      <p id="detail-vide" class="vide" hidden></p>
+      <ul id="detail-liste" class="morceaux"></ul>
+    </section>
+
+    <!-- Ajouter -->
+    <section class="page" id="page-ajouter" hidden>
+      <header class="entete"><h1>Ajouter</h1></header>
+      <div class="carte" id="connexion-absente">
+        <h2>Relie d'abord ton PC</h2>
+        <p class="aide">C'est ton PC qui prépare les musiques YouTube. Il suffit de le relier une seule fois.</p>
+        <button class="bouton principal large" data-aller="reglages">Relier mon PC</button>
+      </div>
+      <div class="carte" id="ajout">
+        <h2>Avec un lien YouTube</h2>
+        <p class="aide">Une vidéo ou une playlist entière. Dans YouTube, touche Partager, puis Copier le lien.</p>
+        <div class="champ" data-ic="lien">
+          <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle le lien ici" aria-label="Lien YouTube">
+          <button id="coller" class="texte">Coller</button>
+        </div>
+        <button id="destination" class="rangee" data-ic="playlists"><span>Ranger dans</span><span class="valeur" id="destination-nom">Aucune playlist</span></button>
+        <button id="envoyer" class="bouton principal large">Ajouter cette musique</button>
+      </div>
+      <div id="en-attente" hidden>
+        <h2>En préparation sur ton PC</h2>
+        <ul id="attente" class="groupe"></ul>
+        <p class="aide">Ton PC doit être allumé. Laisse l'appli ouverte : la musique arrive toute seule, souvent en une ou deux minutes.</p>
+      </div>
+      <div class="carte">
+        <h2>Depuis ton téléphone</h2>
+        <p class="aide">Des fichiers audio déjà enregistrés dans l'appli Fichiers.</p>
+        <label class="bouton large" data-ic="dossier">Choisir des fichiers
+          <input id="fichiers" class="cache" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
+        </label>
+      </div>
+    </section>
+
+    <!-- Réglages -->
+    <section class="page" id="page-reglages" hidden>
+      <header class="entete fine"><button class="retour" data-ic="gauche" data-aller="accueil">Accueil</button></header>
+      <h1 class="seul">Réglages</h1>
+
+      <h2>Apparence</h2>
+      <div class="groupe">
+        <div class="rangee">
+          <div class="segments" id="theme" role="group" aria-label="Thème">
+            <button data-theme-choix="">Automatique</button>
+            <button data-theme-choix="light">Clair</button>
+            <button data-theme-choix="dark">Sombre</button>
+          </div>
+        </div>
+        <div class="rangee"><span>Couleur</span><span id="couleurs"></span></div>
+      </div>
+
+      <h2>Lecture</h2>
+      <div class="groupe">
+        <label class="rangee"><span>Reprendre où j'en étais<small>À la réouverture de l'appli</small></span><input id="reprise" type="checkbox" class="bascule" role="switch"></label>
+        <button class="rangee" data-ic="stats" data-aller="stats"><span>Mes écoutes</span></button>
+      </div>
+
+      <h2>Ton PC</h2>
+      <div class="groupe" id="pc-relie">
+        <div class="rangee"><span>Relié à ton PC<small>Les nouvelles musiques arrivent à l'ouverture</small></span><span class="valeur" data-ic="coche"></span></div>
+        <button class="rangee" data-ic="actualiser" id="recevoir"><span>Vérifier maintenant</span></button>
+        <button class="rangee danger" data-ic="corbeille" id="oublier"><span>Oublier la clé</span></button>
+      </div>
+      <div class="carte" id="pc-non-relie">
+        <ol class="etapes">
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Crée une clé sur GitHub</a>, limitée au dépôt « ma-musique-prive ».</li>
+          <li>Donne-lui le droit « Contents : Read and write ».</li>
+          <li>Colle-la ici. Elle reste sur ce téléphone.</li>
+        </ol>
+        <div class="champ"><input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="Clé GitHub"></div>
+        <button id="relier" class="bouton principal large">Relier</button>
+      </div>
+
+      <h2>Sauvegarde</h2>
+      <div class="groupe">
+        <button class="rangee" data-ic="sauver" id="sauvegarder"><span>Enregistrer une sauvegarde<small>Playlists, favoris et titres modifiés</small></span></button>
+        <label class="rangee" data-ic="restaurer"><span>Restaurer une sauvegarde</span><input id="restaurer" class="cache" type="file" accept=".json,application/json"></label>
+      </div>
+      <p class="aide">Facultatif. Les musiques et les photos choisies n'y sont pas.</p>
+
+      <h2>En cas de problème</h2>
+      <details class="groupe">
+        <summary class="rangee"><span>Journal<small>À copier et envoyer à Claude si la musique se coupe</small></span></summary>
+        <div class="duo">
+          <button id="copier" class="bouton">Copier</button>
+          <button id="effacer" class="bouton">Effacer</button>
+        </div>
+        <pre id="journal"></pre>
+      </details>
+      <p class="aide centre" id="version">Version 6</p>
+    </section>
+
+    <!-- Statistiques -->
+    <section class="page" id="page-stats" hidden>
+      <header class="entete fine"><button class="retour" data-ic="gauche" data-aller="reglages">Réglages</button></header>
+      <h1 class="seul">Mes écoutes</h1>
       <div id="stats"></div>
-    </details>
-
-    <details>
-      <summary>Journal d'essai</summary>
-      <p class="aide">Il note ce qui se passe pendant l'écoute. Si la musique se coupe, copie-le et envoie-le à Claude.</p>
-      <div class="rangee">
-        <button id="copier" class="bouton">Copier</button>
-        <button id="effacer" class="bouton">Effacer</button>
-      </div>
-      <pre id="journal"></pre>
-    </details>
+    </section>
   </main>
 
-  <footer id="mini">
+  <p id="message" role="status"></p>
+
+  <footer id="mini" hidden>
+    <div class="avance"></div>
     <button id="ouvrir" aria-label="Ouvrir le lecteur">
       <img class="pochette" alt="" src="icone-180.png">
-      <span class="titre">Rien en lecture</span>
+      <span class="texte"><span class="titre"></span><small class="artiste"></small></span>
     </button>
-    <button class="lecture" aria-label="Lecture">▶&#xFE0E;</button>
-    <button class="suivant" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+    <button class="lecture" data-ic="lecture" aria-label="Lecture"></button>
+    <button class="suivant" data-ic="suivant" aria-label="Morceau suivant"></button>
   </footer>
 
+  <nav aria-label="Écrans">
+    <button data-onglet="accueil" data-ic="accueil">Accueil</button>
+    <button data-onglet="musiques" data-ic="musiques">Musiques</button>
+    <button data-onglet="playlists" data-ic="playlists">Playlists</button>
+    <button data-onglet="ajouter" data-ic="ajouter">Ajouter</button>
+  </nav>
+
+  <!-- Lecteur plein écran -->
   <section id="lecteur" hidden aria-label="Lecteur">
-    <button id="fermer" class="bouton">✕ Fermer</button>
-    <img class="pochette" alt="Pochette" src="icone-512.png">
-    <div class="titre">Rien en lecture</div>
-    <div class="artiste"></div>
-    <button id="coeur" class="bouton" hidden>♡ Ajouter aux favoris</button>
-    <input id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
-    <div class="temps"><span id="position">0:00</span><span id="duree">0:00</span></div>
+    <header>
+      <button id="fermer" class="rond" data-ic="bas" aria-label="Fermer le lecteur"></button>
+      <p><small>Lecture depuis</small><span id="provenance"></span></p>
+      <button id="lecteur-options" class="rond" data-ic="points" aria-label="Options du morceau"></button>
+    </header>
+    <div class="cadre"><img class="pochette" alt="" src="icone-512.png"></div>
+    <div class="quoi">
+      <div><div class="titre"></div><div class="artiste"></div></div>
+      <button id="coeur" class="rond" data-ic="coeur" aria-label="Favori" aria-pressed="false"></button>
+    </div>
+    <div>
+      <input id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
+      <div class="temps"><span id="position">0:00</span><span id="duree">0:00</span></div>
+    </div>
     <div class="commandes">
-      <button id="precedent" aria-label="Morceau précédent">⏮&#xFE0E;</button>
-      <button class="lecture principal" aria-label="Lecture">▶&#xFE0E;</button>
-      <button class="suivant" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+      <button id="aleatoire" class="mode" data-ic="aleatoire" aria-label="Lecture aléatoire" aria-pressed="false"></button>
+      <button id="precedent" data-ic="precedent" aria-label="Morceau précédent"></button>
+      <button class="lecture" data-ic="lecture" aria-label="Lecture"></button>
+      <button class="suivant" data-ic="suivant" aria-label="Morceau suivant"></button>
+      <button id="repetition" class="mode" data-ic="repeter" aria-label="Répéter"></button>
     </div>
-    <div class="rangee modes">
-      <button id="aleatoire" class="bouton" aria-pressed="false">⤮ Aléatoire</button>
-      <button id="repetition" class="bouton">Répéter : tout</button>
+    <div class="extras">
+      <button id="vitesse" data-ic="vitesse"><span>Vitesse</span></button>
+      <button id="minuterie" data-ic="lune"><span id="reste">Arrêt auto</span></button>
+      <button id="ouvrir-voiture" data-ic="voiture"><span>Voiture</span></button>
+      <button id="ouvrir-file" data-ic="file"><span>À suivre</span></button>
     </div>
-    <label class="ligne">Vitesse
-      <select id="vitesse">
-        <option value="0.75">0,75 ×</option>
-        <option value="0.9">0,9 ×</option>
-        <option value="1" selected>Normale</option>
-        <option value="1.1">1,1 ×</option>
-        <option value="1.25">1,25 ×</option>
-        <option value="1.5">1,5 ×</option>
-      </select>
-    </label>
-    <label class="ligne">Arrêt automatique
-      <select id="minuterie">
-        <option value="0" selected>Jamais</option>
-        <option value="15">Dans 15 min</option>
-        <option value="30">Dans 30 min</option>
-        <option value="60">Dans 60 min</option>
-        <option value="fin">À la fin du morceau</option>
-      </select>
-    </label>
-    <p id="reste" class="aide"></p>
-    <button id="ouvrir-voiture" class="bouton">Mode voiture</button>
-    <h2>À suivre</h2>
-    <ol id="suite"></ol>
   </section>
 
+  <!-- Mode voiture -->
   <section id="voiture" hidden aria-label="Mode voiture">
-    <button id="quitter-voiture" class="bouton">✕ Quitter le mode voiture</button>
-    <div class="titre">Rien en lecture</div>
+    <button id="quitter-voiture" class="bouton" data-ic="croix">Quitter le mode voiture</button>
+    <div class="titre"></div>
     <div class="artiste"></div>
     <div class="grosses">
-      <button class="lecture principal" aria-label="Lecture">▶&#xFE0E;</button>
-      <button id="v-precedent" class="bouton" aria-label="Morceau précédent">⏮&#xFE0E;</button>
-      <button class="suivant bouton" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+      <button class="lecture principal" data-ic="lecture" aria-label="Lecture"></button>
+      <button id="v-precedent" class="bouton" data-ic="precedent" aria-label="Morceau précédent"></button>
+      <button class="suivant bouton" data-ic="suivant" aria-label="Morceau suivant"></button>
     </div>
   </section>
 
+  <!-- Panneaux -->
   <dialog id="menu">
-    <p id="menu-titre"></p>
-    <button id="menu-ensuite" class="bouton">Lire ensuite</button>
-    <button id="menu-file" class="bouton">Ajouter à la file d'attente</button>
-    <button id="menu-favori" class="bouton">Ajouter aux favoris</button>
-    <button id="menu-playlists" class="bouton">Playlists…</button>
-    <button id="menu-modifier" class="bouton">Modifier les infos</button>
-    <button id="menu-monter" class="bouton">Monter dans la playlist</button>
-    <button id="menu-descendre" class="bouton">Descendre dans la playlist</button>
-    <button id="menu-retirer" class="bouton">Retirer de la playlist</button>
-    <button id="menu-supprimer" class="bouton danger">Supprimer</button>
-    <button id="menu-annuler" class="bouton">Annuler</button>
+    <div class="sujet"><img id="menu-image" alt=""><div><p id="menu-titre" class="gras"></p><p id="menu-artiste" class="aide"></p></div></div>
+    <button id="menu-ensuite" class="rangee" data-ic="ensuite"><span>Lire juste après</span></button>
+    <button id="menu-file" class="rangee" data-ic="file"><span>Ajouter à la suite</span></button>
+    <button id="menu-favori" class="rangee" data-ic="coeur"><span>Ajouter aux favoris</span></button>
+    <button id="menu-playlists" class="rangee" data-ic="playlists"><span>Ranger dans une playlist</span></button>
+    <button id="menu-modifier" class="rangee" data-ic="crayon"><span>Modifier titre, artiste, pochette</span></button>
+    <button id="menu-retirer" class="rangee" data-ic="moins"><span>Retirer de cette playlist</span></button>
+    <button id="menu-supprimer" class="rangee danger" data-ic="corbeille"><span>Supprimer du téléphone</span></button>
+    <button class="bouton large" data-fermer>Annuler</button>
+  </dialog>
+
+  <dialog id="options">
+    <p class="gras" id="options-titre"></p>
+    <div id="options-liste"></div>
+    <button class="bouton large" data-fermer>Annuler</button>
+  </dialog>
+
+  <dialog id="file">
+    <p class="gras">À suivre</p>
+    <ul id="suite" class="morceaux"></ul>
+    <button class="bouton large" data-fermer>Fermer</button>
   </dialog>
 
   <dialog id="choix">
-    <p class="gras">Dans quelles playlists ?</p>
+    <p class="gras">Ranger dans…</p>
     <div id="choix-liste"></div>
-    <button id="choix-nouvelle" class="bouton">＋ Nouvelle playlist</button>
-    <button id="choix-fini" class="bouton principal">Terminé</button>
+    <button id="choix-nouvelle" class="rangee" data-ic="plus"><span>Nouvelle playlist</span></button>
+    <button class="bouton principal large" data-fermer>Terminé</button>
+  </dialog>
+
+  <dialog id="selection">
+    <p class="gras">Choisis les musiques</p>
+    <div id="selection-liste"></div>
+    <button class="bouton principal large" data-fermer>Terminé</button>
   </dialog>
 
   <dialog id="nom">
     <form method="dialog">
-      <label class="gras">Nom de la playlist<input id="nom-saisie" type="text" maxlength="60" autocomplete="off"></label>
-      <button class="bouton principal" value="ok">Valider</button>
-      <button class="bouton" value="non">Annuler</button>
+      <label class="gras">Nom de la playlist<input id="nom-saisie" type="text" maxlength="60" autocomplete="off" placeholder="Sport, voiture, soirée…"></label>
+      <button class="bouton principal large" value="ok">Valider</button>
+      <button class="bouton large" value="non">Annuler</button>
     </form>
   </dialog>
 
   <dialog id="edition">
     <form method="dialog">
+      <label class="photo"><img id="edit-apercu" alt=""><span>Changer la pochette</span><input id="edit-image" class="cache" type="file" accept="image/*"></label>
       <label>Titre<input id="edit-titre" type="text" autocomplete="off"></label>
-      <label>Artiste(s), séparés par des virgules<input id="edit-artistes" type="text" autocomplete="off"></label>
+      <label>Artiste<input id="edit-artistes" type="text" autocomplete="off" placeholder="Plusieurs ? Sépare-les par des virgules"></label>
       <label>Album<input id="edit-album" type="text" autocomplete="off"></label>
-      <label>Nouvelle pochette (facultatif)<input id="edit-image" type="file" accept="image/*"></label>
-      <button class="bouton principal" value="ok">Enregistrer</button>
-      <button class="bouton" value="non">Annuler</button>
+      <button class="bouton principal large" value="ok">Enregistrer</button>
+      <button class="bouton large" value="non">Annuler</button>
     </form>
+  </dialog>
+
+  <dialog id="confirmation">
+    <p class="gras" id="confirmation-titre"></p>
+    <p class="aide" id="confirmation-texte"></p>
+    <button id="confirmation-oui" class="bouton large alerte"></button>
+    <button class="bouton large" data-fermer>Annuler</button>
   </dialog>
 
   <audio id="audio" preload="auto"></audio>
   <script src="pochette.js"></script>
+  <script src="interface.js"></script>
   <script src="app.js"></script>
   <script src="ajout.js"></script>
   <script src="finitions.js"></script>

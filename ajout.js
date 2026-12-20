@@ -53,8 +53,7 @@ async function ajouterALaPlaylist(nom, id) {
   if (!playlist) playlists.push(playlist = { id: `p${Date.now()}`, nom, morceaux: [] });
   if (!playlist.morceaux.includes(id)) playlist.morceaux.push(id);
   await garderPlaylists();
-  afficherVues();
-  afficherListe();
+  dessiner();
 }
 
 /* ---------- Réception ---------- */
@@ -71,7 +70,7 @@ async function recevoirMusiques() {
   for (const f of audios) {
     const annexe = fichiers.find((x) => x.name === `${f.name}.json`);
     if (!recus.has(f.sha)) {
-      $('message').textContent = `Réception ${n + 1} sur ${nouveaux}…`;
+      dire(`Réception ${n + 1} sur ${nouveaux}…`);
       const octets = await (await demander(f.url, 'application/vnd.github.raw+json')).arrayBuffer();
       const morceau = {
         nom: f.name.replace(/\.[^.]+$/, ''),
@@ -113,7 +112,8 @@ async function afficherAttente() {
   for (const f of demandes) liens.push((await lireJson(f)).lien);
   const liste = $('attente');
   liste.textContent = '';
-  liens.forEach((lien) => liste.append(element('li', 'aide', `En attente du PC : ${lien}`)));
+  liens.forEach((lien) => liste.append(element('li', '', lien)));
+  $('en-attente').hidden = !liens.length;
   return liens.length;
 }
 
@@ -127,21 +127,22 @@ async function recevoir({ discret = false } = {}) {
     const ratees = await recevoirErreurs();
     const enAttente = await afficherAttente();
     const messages = [];
-    if (n) messages.push(`${n} musique(s) reçue(s).`);
+    if (n) messages.push(n > 1 ? `${n} nouvelles musiques reçues !` : 'Nouvelle musique reçue !');
     if (ratees.length) messages.push(`Raté : ${ratees.join(' ; ')}`);
     if (lectureSeule) messages.push('Ta clé ne permet que de lire : donne-lui le droit « Contents : Read and write ».');
-    if (messages.length) $('message').textContent = messages.join(' ');
-    else if (!discret) $('message').textContent = 'Aucune nouvelle musique.';
+    if (messages.length) dire(messages.join(' '));
+    else if (!discret) dire('Tout est à jour');
     if (n) noter(`réception : ${n} musique(s)`);
     // Tant qu'une demande attend, on revient voir tant que l'appli est à l'écran.
     if (enAttente) prochaine = setTimeout(verifierArrivees, 20000);
   } catch (erreur) {
     if (!discret) {
-      $('message').textContent = [401, 403, 404].includes(erreur.statut)
+      dire([401, 403, 404].includes(erreur.statut)
         ? 'La clé GitHub est refusée. Vérifie-la (dépôt choisi, droit « Contents »).'
-        : 'Réception impossible pour le moment (pas d\'internet ?).';
+        : 'Réception impossible pour le moment (pas d\'internet ?).');
     }
     noter(`réception ratée (${erreur.statut || erreur.name})`);
+    return erreur.statut;
   } finally {
     reception = false;
   }
@@ -162,30 +163,28 @@ function lienYouTube(texte) {
   return trouve ? trouve[0] : null;
 }
 
-function afficherDestinations() {
-  const choix = $('destination');
-  const actuel = choix.value;
-  choix.textContent = '';
-  const option = (valeur, texte) => {
-    const o = element('option', '', texte);
-    o.value = valeur;
-    choix.append(o);
-  };
-  option('', 'Aucune playlist');
-  playlists.forEach((p) => option(p.nom, p.nom));
-  option('+', '＋ Nouvelle playlist…');
-  choix.value = [...choix.options].some((o) => o.value === actuel) ? actuel : '';
-  $('destination-nom').hidden = choix.value !== '+';
+let destination = '';   // nom de la playlist où ranger la prochaine musique
+
+function afficherDestination() {
+  $('destination-nom').textContent = destination || 'Aucune playlist';
+}
+
+async function choisirDestination() {
+  const choix = [
+    { valeur: '', texte: 'Aucune playlist' },
+    ...playlists.map((p) => ({ valeur: p.nom, texte: p.nom })),
+    { valeur: null, texte: 'Nouvelle playlist', ic: 'plus' }
+  ];
+  const valeur = await proposer('Ranger la musique dans', choix, destination);
+  if (valeur === undefined) return;
+  destination = valeur === null ? await demanderNom() || destination : valeur;
+  afficherDestination();
 }
 
 async function envoyerDemande() {
-  const dire = (texte) => { $('message').textContent = texte; };
-  if (!localStorage.getItem(CLE_GITHUB)) return dire('Colle d\'abord ta clé, plus bas.');
   const lien = lienYouTube($('lien').value);
-  if (!lien) return dire('Colle un lien YouTube.');
-  const destination = $('destination').value;
-  const playlist = destination === '+' ? $('destination-nom').value.trim() : destination;
-  if (destination === '+' && !playlist) return dire('Donne un nom à la nouvelle playlist.');
+  if (!lien) return dire('Colle d’abord un lien YouTube');
+  const playlist = destination;
   $('envoyer').disabled = true;
   try {
     await demander(adresse('demandes', `${Date.now()}.json`), undefined, {
@@ -195,7 +194,7 @@ async function envoyerDemande() {
     $('lien').value = '';
     noter(`demande envoyée : ${lien}`);
     await recevoir({ discret: true });
-    dire('Demande envoyée. La musique arrivera quand ton PC sera allumé, souvent en une ou deux minutes.');
+    dire('C’est parti ! La musique arrive dès que ton PC l’a préparée.');
   } catch (erreur) {
     dire([401, 403, 404].includes(erreur.statut)
       ? 'Envoi refusé : ta clé doit avoir le droit « Contents : Read and write ».'
@@ -208,23 +207,30 @@ async function envoyerDemande() {
 
 /* ---------- Branchements ---------- */
 
-$('ajout').ontoggle = () => { if ($('ajout').open) afficherDestinations(); };
-$('destination').onchange = () => { $('destination-nom').hidden = $('destination').value !== '+'; };
+$('destination').onclick = choisirDestination;
 $('envoyer').onclick = envoyerDemande;
-$('recevoir').onclick = async () => {
-  const saisie = $('cle').value.trim();
-  if (saisie) {
-    localStorage.setItem(CLE_GITHUB, saisie);
-    $('cle').value = '';
-    $('cle').placeholder = 'Clé enregistrée';
+$('coller').onclick = async () => {
+  try {
+    const texte = await navigator.clipboard.readText();
+    $('lien').value = lienYouTube(texte) || texte;
+  } catch {
+    $('lien').focus();   // refusé : on colle à la main
   }
-  if (!localStorage.getItem(CLE_GITHUB)) $('message').textContent = 'Colle d\'abord ta clé.';
-  else await recevoir();
 };
-$('oublier').onclick = () => {
+$('relier').onclick = async () => {
+  const saisie = $('cle').value.trim();
+  if (!saisie) return dire('Colle d’abord ta clé');
+  localStorage.setItem(CLE_GITHUB, saisie);
+  const refus = await recevoir();
+  if ([401, 403, 404].includes(refus)) localStorage.removeItem(CLE_GITHUB);
+  else $('cle').value = '';
+  dessiner();
+};
+$('recevoir').onclick = () => recevoir();
+$('oublier').onclick = async () => {
+  if (!await confirmer('Oublier la clé ?', 'Pour ajouter des musiques par lien, il faudra la coller à nouveau.', 'Oublier la clé')) return;
   localStorage.removeItem(CLE_GITHUB);
-  $('cle').value = '';
-  $('cle').placeholder = 'github_pat_…';
-  $('message').textContent = 'Clé effacée de ce téléphone.';
+  dire('Clé effacée de ce téléphone');
+  dessiner();
 };
 document.addEventListener('visibilitychange', verifierArrivees);
