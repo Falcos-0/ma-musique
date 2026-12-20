@@ -16,7 +16,7 @@
 </head>
 <body>
   <header>
-    <h1>Ma Musique <small>v4</small></h1>
+    <h1>Ma Musique <small>v5</small></h1>
     <label class="bouton principal">
       Importer
       <input id="fichiers" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
@@ -62,6 +62,14 @@
     <details>
       <summary>Réglages</summary>
       <label class="ligne"><input id="reprise" type="checkbox"> Reprendre où j'en étais à la réouverture</label>
+      <label class="ligne">Thème
+        <select id="theme">
+          <option value="">Comme le téléphone</option>
+          <option value="light">Clair</option>
+          <option value="dark">Sombre</option>
+        </select>
+      </label>
+      <div class="ligne">Couleur <span id="couleurs"></span></div>
     </details>
 
     <details>
@@ -71,6 +79,11 @@
         <button id="sauvegarder" class="bouton">Sauvegarder</button>
         <label class="bouton">Restaurer<input id="restaurer" type="file" accept=".json,application/json"></label>
       </div>
+    </details>
+
+    <details id="statistiques">
+      <summary>Statistiques</summary>
+      <div id="stats"></div>
     </details>
 
     <details>
@@ -130,8 +143,20 @@
       </select>
     </label>
     <p id="reste" class="aide"></p>
+    <button id="ouvrir-voiture" class="bouton">Mode voiture</button>
     <h2>À suivre</h2>
     <ol id="suite"></ol>
+  </section>
+
+  <section id="voiture" hidden aria-label="Mode voiture">
+    <button id="quitter-voiture" class="bouton">✕ Quitter le mode voiture</button>
+    <div class="titre">Rien en lecture</div>
+    <div class="artiste"></div>
+    <div class="grosses">
+      <button class="lecture principal" aria-label="Lecture">▶&#xFE0E;</button>
+      <button id="v-precedent" class="bouton" aria-label="Morceau précédent">⏮&#xFE0E;</button>
+      <button class="suivant bouton" aria-label="Morceau suivant">⏭&#xFE0E;</button>
+    </div>
   </section>
 
   <dialog id="menu">
@@ -178,6 +203,7 @@
   <script src="pochette.js"></script>
   <script src="app.js"></script>
   <script src="ajout.js"></script>
+  <script src="finitions.js"></script>
   <script src="bibliotheque.js"></script>
 </body>
 </html>

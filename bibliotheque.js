@@ -40,7 +40,8 @@ const parTexte = (champ) => (a, b) => (!a[champ] - !b[champ]) || comparer(a[cham
 function pistesDeLaVue(avecRecherche) {
   const playlist = playlistAffichee();
   let liste = playlist ? playlist.morceaux.map(trouver).filter(Boolean)
-    : vue === 'favoris' ? pistes.filter((p) => p.favori) : [...pistes];
+    : vue === 'favoris' ? pistes.filter((p) => p.favori)
+    : vue === 'mix' ? mixDuJour(pistes) : [...pistes];
   const tri = prefs.tri || 'ajout';
   if (tri === 'recent') liste.reverse();
   else if (tri === 'titre') liste.sort((a, b) => comparer(a.nom, b.nom));
@@ -106,7 +107,7 @@ function majLigne(piste) {
 }
 
 function afficherVues() {
-  if (!['tous', 'favoris'].includes(vue) && !playlistAffichee()) vue = 'tous';
+  if (!['tous', 'favoris', 'mix'].includes(vue) && !playlistAffichee()) vue = 'tous';
   const choix = $('vue');
   choix.textContent = '';
   const option = (liste, valeur, texte) => {
@@ -116,13 +117,14 @@ function afficherVues() {
   };
   option(choix, 'tous', 'Tous les morceaux');
   option(choix, 'favoris', '♥ Favoris');
+  option(choix, 'mix', '★ Mix du jour');
   playlists.forEach((p) => option(choix, p.id, p.nom));
   choix.value = vue;
 
   const tri = $('tri');
   tri.textContent = '';
   for (const [valeur, texte] of Object.entries(TRIS)) {
-    option(tri, valeur, valeur === 'ajout' && playlistAffichee() ? 'Ordre de la playlist' : texte);
+    option(tri, valeur, valeur !== 'ajout' ? texte : playlistAffichee() ? 'Ordre de la playlist' : vue === 'mix' ? 'Ordre du mix' : texte);
   }
   tri.value = prefs.tri || 'ajout';
   afficherDestinations();

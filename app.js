@@ -375,7 +375,7 @@ function reprendre() {
 function majCourant() {
   const piste = trouver(courantId);
   const nom = piste ? piste.nom : 'Rien en lecture';
-  document.querySelectorAll('#mini .titre, #lecteur .titre').forEach((e) => { e.textContent = nom; });
+  document.querySelectorAll('#mini .titre, #lecteur .titre, #voiture .titre').forEach((e) => { e.textContent = nom; });
   document.querySelector('#mini .pochette').src = piste?.pochette || 'icone-180.png';
   document.querySelector('#lecteur .pochette').src = piste?.pochette || 'icone-512.png';
   if ('mediaSession' in navigator) {
@@ -386,7 +386,7 @@ function majCourant() {
       artwork: [{ src: piste.pochette || new URL('icone-512.png', location.href).href, sizes: '512x512' }]
     }) : null;
   }
-  document.querySelector('#lecteur .artiste').textContent = piste?.artistes || '';
+  document.querySelectorAll('#lecteur .artiste, #voiture .artiste').forEach((e) => { e.textContent = piste?.artistes || ''; });
   $('coeur').hidden = !piste;
   $('coeur').textContent = piste?.favori ? '♥ Dans tes favoris' : '♡ Ajouter aux favoris';
   $('coeur').setAttribute('aria-pressed', String(!!piste?.favori));
