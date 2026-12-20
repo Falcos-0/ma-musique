@@ -143,3 +143,31 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog button { display: block; width: 100%; margin-top: 8px; }
 #menu-titre { margin: 0; font-weight: 600; }
 .danger { color: #e5484d; }
+
+/* Bibliothèque */
+#outils { margin-bottom: 8px; }
+#outils .rangee { margin-top: 8px; }
+#outils select, #outils button { flex: 1; min-width: 0; }
+#recherche, dialog input[type="text"] {
+  font: inherit;
+  color: var(--texte);
+  background: var(--carte);
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  width: 100%;
+  -webkit-appearance: none;
+}
+#restaurer { position: absolute; width: 1px; height: 1px; opacity: 0; }
+li .morceau .texte { display: flex; flex-direction: column; min-width: 0; }
+li .morceau .texte span, li .morceau .texte small { overflow: hidden; text-overflow: ellipsis; }
+li .morceau small { color: var(--discret); font-weight: 400; }
+li .coeur { color: var(--accent); flex: none; }
+#lecteur .artiste { text-align: center; color: var(--discret); }
+#coeur { display: block; margin: 8px auto; }
+#coeur[aria-pressed="true"] { color: var(--accent); }
+dialog label { display: block; margin-top: 8px; }
+dialog input[type="file"] { display: block; width: 100%; margin-top: 4px; }
+.gras { font-weight: 600; margin: 0; }
+#choix-liste label { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
+#choix-liste input { width: 22px; height: 22px; accent-color: var(--accent); }

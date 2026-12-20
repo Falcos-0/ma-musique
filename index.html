@@ -16,7 +16,7 @@
 </head>
 <body>
   <header>
-    <h1>Ma Musique <small>v2</small></h1>
+    <h1>Ma Musique <small>v3</small></h1>
     <label class="bouton principal">
       Importer
       <input id="fichiers" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
@@ -26,6 +26,18 @@
   <main>
     <p id="message" role="status"></p>
     <p id="vide">Aucune musique. Touche « Importer » et choisis des fichiers audio.</p>
+    <div id="outils">
+      <input id="recherche" type="search" placeholder="Rechercher un titre, un artiste, un album" autocomplete="off" aria-label="Rechercher">
+      <div class="rangee">
+        <select id="vue" aria-label="Liste affichée"></select>
+        <select id="tri" aria-label="Trier par"></select>
+      </div>
+      <div class="rangee">
+        <button id="nouvelle" class="bouton">＋ Playlist</button>
+        <button id="renommer" class="bouton">Renommer</button>
+        <button id="retirer-playlist" class="bouton danger">Supprimer la playlist</button>
+      </div>
+    </div>
     <div class="rangee" id="actions">
       <button id="tout" class="bouton">▶&#xFE0E; Tout lire</button>
       <button id="hasard" class="bouton">⤮ Aléatoire</button>
@@ -35,6 +47,15 @@
     <details>
       <summary>Réglages</summary>
       <label class="ligne"><input id="reprise" type="checkbox"> Reprendre où j'en étais à la réouverture</label>
+    </details>
+
+    <details>
+      <summary>Sauvegarde (facultatif)</summary>
+      <p class="aide">Enregistre tes playlists, favoris et titres modifiés dans un petit fichier. Les musiques et les pochettes choisies n'y sont pas.</p>
+      <div class="rangee">
+        <button id="sauvegarder" class="bouton">Sauvegarder</button>
+        <label class="bouton">Restaurer<input id="restaurer" type="file" accept=".json,application/json"></label>
+      </div>
     </details>
 
     <details id="reception">
@@ -71,6 +92,8 @@
     <button id="fermer" class="bouton">✕ Fermer</button>
     <img class="pochette" alt="Pochette" src="icone-512.png">
     <div class="titre">Rien en lecture</div>
+    <div class="artiste"></div>
+    <button id="coeur" class="bouton" hidden>♡ Ajouter aux favoris</button>
     <input id="progression" type="range" min="0" max="1000" value="0" aria-label="Position dans le morceau">
     <div class="temps"><span id="position">0:00</span><span id="duree">0:00</span></div>
     <div class="commandes">
@@ -110,12 +133,45 @@
     <p id="menu-titre"></p>
     <button id="menu-ensuite" class="bouton">Lire ensuite</button>
     <button id="menu-file" class="bouton">Ajouter à la file d'attente</button>
+    <button id="menu-favori" class="bouton">Ajouter aux favoris</button>
+    <button id="menu-playlists" class="bouton">Playlists…</button>
+    <button id="menu-modifier" class="bouton">Modifier les infos</button>
+    <button id="menu-monter" class="bouton">Monter dans la playlist</button>
+    <button id="menu-descendre" class="bouton">Descendre dans la playlist</button>
+    <button id="menu-retirer" class="bouton">Retirer de la playlist</button>
     <button id="menu-supprimer" class="bouton danger">Supprimer</button>
     <button id="menu-annuler" class="bouton">Annuler</button>
+  </dialog>
+
+  <dialog id="choix">
+    <p class="gras">Dans quelles playlists ?</p>
+    <div id="choix-liste"></div>
+    <button id="choix-nouvelle" class="bouton">＋ Nouvelle playlist</button>
+    <button id="choix-fini" class="bouton principal">Terminé</button>
+  </dialog>
+
+  <dialog id="nom">
+    <form method="dialog">
+      <label class="gras">Nom de la playlist<input id="nom-saisie" type="text" maxlength="60" autocomplete="off"></label>
+      <button class="bouton principal" value="ok">Valider</button>
+      <button class="bouton" value="non">Annuler</button>
+    </form>
+  </dialog>
+
+  <dialog id="edition">
+    <form method="dialog">
+      <label>Titre<input id="edit-titre" type="text" autocomplete="off"></label>
+      <label>Artiste(s), séparés par des virgules<input id="edit-artistes" type="text" autocomplete="off"></label>
+      <label>Album<input id="edit-album" type="text" autocomplete="off"></label>
+      <label>Nouvelle pochette (facultatif)<input id="edit-image" type="file" accept="image/*"></label>
+      <button class="bouton principal" value="ok">Enregistrer</button>
+      <button class="bouton" value="non">Annuler</button>
+    </form>
   </dialog>
 
   <audio id="audio" preload="auto"></audio>
   <script src="pochette.js"></script>
   <script src="app.js"></script>
+  <script src="bibliotheque.js"></script>
 </body>
 </html>

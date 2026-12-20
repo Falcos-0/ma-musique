@@ -4,10 +4,12 @@ const $ = (id) => document.getElementById(id);
 const audio = $('audio');
 
 let base = null;
-let pistes = [];     // { id, nom, url, blob, pochette }, dans l'ordre de la bibliothèque
+let pistes = [];     // { id, nom, artistes, album, favori, ecoutes, url, blob, … }, dans l'ordre d'ajout
 let courantId = null; // morceau chargé dans le lecteur
 let ordre = [];      // identifiants dans l'ordre de lecture (mélangé si aléatoire)
 let pos = -1;        // place atteinte dans « ordre »
+let source = [];     // morceaux de la liste d'où la lecture est partie
+let contexte = 'tous'; // « tous », « favoris » ou l'identifiant d'une playlist
 let file = [];       // morceaux demandés avec « Lire ensuite » ou « Ajouter à la file »
 let minuterie = null; // null, 'fin' ou l'heure d'arrêt en millisecondes
 
@@ -43,19 +45,25 @@ function afficherJournal() {
 
 function ouvrirBase() {
   return new Promise((resoudre, rejeter) => {
-    const demande = indexedDB.open('ma-musique', 1);
-    demande.onupgradeneeded = () => {
-      demande.result.createObjectStore('morceaux', { keyPath: 'id', autoIncrement: true });
+    const demande = indexedDB.open('ma-musique', 2);
+    // Les fichiers audio (« morceaux ») ne sont jamais réécrits : titres, favoris et playlists
+    // vont dans « infos ».
+    demande.onupgradeneeded = (e) => {
+      if (e.oldVersion < 1) demande.result.createObjectStore('morceaux', { keyPath: 'id', autoIncrement: true });
+      if (e.oldVersion < 2) demande.result.createObjectStore('infos', { keyPath: 'id' });
     };
-    demande.onsuccess = () => resoudre(demande.result);
+    demande.onsuccess = () => {
+      demande.result.onversionchange = () => demande.result.close();
+      resoudre(demande.result);
+    };
     demande.onerror = () => rejeter(demande.error);
   });
 }
 
-function transaction(mode, action) {
+function transaction(mode, action, magasin = 'morceaux') {
   return new Promise((resoudre, rejeter) => {
-    const t = base.transaction('morceaux', mode);
-    const demande = action(t.objectStore('morceaux'));
+    const t = base.transaction(magasin, mode);
+    const demande = action(t.objectStore(magasin));
     t.oncomplete = () => resoudre(demande.result);
     t.onerror = t.onabort = () => rejeter(t.error);
   });
@@ -63,36 +71,71 @@ function transaction(mode, action) {
 
 // Les adresses des fichiers sont préparées à l'avance : écran éteint, iOS
 // n'autorise l'enchaînement que si le morceau suivant démarre immédiatement.
-const versPiste = (m) => ({ id: m.id, nom: m.nom, blob: m.blob, url: URL.createObjectURL(m.blob), pochette: null });
+const versPiste = (m, infos = {}) => {
+  const piste = {
+    id: m.id, original: m.nom, blob: m.blob,
+    url: URL.createObjectURL(m.blob), pochette: null, etiquettes: {}, infos
+  };
+  appliquerInfos(piste);
+  return piste;
+};
 
-// Les pochettes sont préparées après l'affichage de la liste, une par une.
+// « Gazo - DIE » ou « GAZO x Freeze Corleone - DRILL FR 4 » : le début du nom donne les artistes.
+// Dans les vidéos YouTube, le fichier ne contient souvent que le nom de la chaîne.
+const artistesDuNom = (nom) => (nom.includes(' - ') ? nom.split(' - ')[0].split(/ x /i).join(', ').trim() : '');
+
+// Ce que tu as modifié à la main passe avant ce qui est écrit dans le fichier.
+function appliquerInfos(piste) {
+  const { infos, etiquettes } = piste;
+  piste.nom = infos.titre || piste.original;
+  piste.artistes = infos.artistes ?? (artistesDuNom(piste.original) || etiquettes.artiste || '');
+  piste.album = infos.album ?? etiquettes.album ?? '';
+  piste.favori = !!infos.favori;
+  piste.ecoutes = infos.ecoutes || 0;
+  const image = infos.image || etiquettes.pochette;
+  if (piste.image !== image) {
+    if (piste.pochette) URL.revokeObjectURL(piste.pochette);
+    piste.image = image;
+    piste.pochette = image ? URL.createObjectURL(image) : null;
+  }
+}
+
+// Pochettes, artistes et albums sont lus après l'affichage de la liste, un fichier à la fois.
 let preparation = Promise.resolve();
-function preparerPochette(piste) {
+function preparerPiste(piste) {
   preparation = preparation.then(async () => {
     try {
-      const image = await extrairePochette(piste.blob);
-      if (!image || !trouver(piste.id)) return;
-      piste.pochette = URL.createObjectURL(image);
-      const vignette = document.querySelector(`#liste li[data-id="${piste.id}"] img`);
-      if (vignette) vignette.src = piste.pochette;
+      const etiquettes = await lireEtiquettes(piste.blob);
+      if (!trouver(piste.id)) return;
+      piste.etiquettes = etiquettes;
+      appliquerInfos(piste);
+      majLigne(piste);
       if (piste.id === courantId) majCourant();
-    } catch { /* fichier sans pochette lisible */ }
+    } catch { /* fichier sans informations lisibles */ }
   });
 }
 
 function ajouter(morceau) {
   const piste = versPiste(morceau);
   pistes.push(piste);
-  if (ordre.length) ordre.push(piste.id);
-  preparerPochette(piste);
+  if (ordre.length && contexte === 'tous') {
+    source.push(piste.id);
+    ordre.push(piste.id);
+  }
+  preparerPiste(piste);
   afficherListe();
 }
 
 async function charger() {
   const morceaux = await transaction('readonly', (s) => s.getAll());
-  pistes = morceaux.map(versPiste);
+  const infos = await transaction('readonly', (s) => s.getAll(), 'infos');
+  const parId = new Map(infos.map((i) => [i.id, i]));
+  playlists = parId.get('playlists')?.liste || [];
+  pistes = morceaux.map((m) => versPiste(m, parId.get(m.id)));
+  afficherVues();
   afficherListe();
-  pistes.forEach(preparerPochette);
+  pistes.forEach(preparerPiste);
+  preparation = preparation.then(afficherListe); // tri par artiste ou album, une fois tout lu
 }
 
 async function importer(fichiers) {
@@ -121,6 +164,8 @@ async function importer(fichiers) {
 async function supprimer(piste) {
   if (!confirm(`Supprimer « ${piste.nom} » de l'appli ?`)) return;
   await transaction('readwrite', (s) => s.delete(piste.id));
+  await oublierInfos(piste.id);
+  source = source.filter((id) => id !== piste.id);
   pistes.splice(pistes.indexOf(piste), 1);
   file = file.filter((id) => id !== piste.id);
   const i = ordre.indexOf(piste.id);
@@ -214,7 +259,8 @@ function melanger(ids) {
 
 // Prépare l'ordre de lecture à partir d'un morceau.
 function composerOrdre(id) {
-  const ids = pistes.map((p) => p.id);
+  let ids = source.filter((x) => trouver(x));
+  if (!ids.length) ids = pistes.map((p) => p.id);
   if (prefs.aleatoire) {
     ordre = id === null ? melanger(ids) : [id, ...melanger(ids.filter((x) => x !== id))];
     pos = id === null ? -1 : 0;
@@ -229,6 +275,7 @@ function charger_piste(id) {
   if (!piste) return null;
   courantId = id;
   positionAReprendre = null;
+  ecouteComptee = false;
   audio.src = piste.url;
   audio.defaultPlaybackRate = audio.playbackRate = prefs.vitesse;
   majCourant();
@@ -244,14 +291,21 @@ function lire(id) {
   garderPosition();
 }
 
+// Toucher un morceau lit la liste affichée (sans le filtre de recherche).
 function choisir(id) {
+  contexte = vue;
+  source = idsDeLaVue(false);
   composerOrdre(id);
   lire(id);
 }
 
+// « Tout lire » et « Aléatoire » lisent ce qui est à l'écran.
 function toutLire(aleatoire) {
-  if (!pistes.length) return;
+  const ids = idsDeLaVue(true);
+  if (!ids.length) return;
   reglerAleatoire(aleatoire);
+  contexte = vue;
+  source = ids;
   composerOrdre(null);
   pos = 0;
   lire(ordre[0]);
@@ -353,7 +407,7 @@ function garderPosition() {
   if (!prefs.reprise || courantId === null) return;
   dernierEnregistrement = Date.now();
   localStorage.setItem(CLE_REPRISE, JSON.stringify({
-    id: courantId, temps: positionAReprendre ?? audio.currentTime, ordre, pos, file
+    id: courantId, temps: positionAReprendre ?? audio.currentTime, ordre, pos, file, source, contexte
   }));
 }
 
@@ -364,7 +418,13 @@ function reprendre() {
   ordre = e.ordre.filter((id) => trouver(id));
   pos = Math.min(e.pos, ordre.length - 1);
   file = e.file.filter((id) => trouver(id));
-  pistes.forEach((p) => { if (!ordre.includes(p.id)) ordre.push(p.id); });
+  contexte = e.contexte || 'tous';
+  source = (e.source || ordre).filter((id) => trouver(id));
+  if (contexte === 'tous') {
+    pistes.forEach((p) => {
+      if (!ordre.includes(p.id)) { ordre.push(p.id); source.push(p.id); }
+    });
+  }
   charger_piste(e.id);   // prêt à repartir, sans démarrer tout seul
   positionAReprendre = e.temps;
 }
@@ -380,10 +440,15 @@ function majCourant() {
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = piste ? new MediaMetadata({
       title: piste.nom,
-      artist: 'Ma Musique',
+      artist: piste.artistes || 'Ma Musique',
+      album: piste.album,
       artwork: [{ src: piste.pochette || new URL('icone-512.png', location.href).href, sizes: '512x512' }]
     }) : null;
   }
+  document.querySelector('#lecteur .artiste').textContent = piste?.artistes || '';
+  $('coeur').hidden = !piste;
+  $('coeur').textContent = piste?.favori ? '♥ Dans tes favoris' : '♡ Ajouter aux favoris';
+  $('coeur').setAttribute('aria-pressed', String(!!piste?.favori));
   afficherSuite();
 }
 
@@ -392,31 +457,6 @@ function element(balise, classe, texte) {
   if (classe) e.className = classe;
   if (texte) e.textContent = texte;
   return e;
-}
-
-function afficherListe() {
-  const liste = $('liste');
-  liste.textContent = '';
-  pistes.forEach((piste) => {
-    const ligne = element('li', piste.id === courantId ? 'actif' : '');
-    ligne.dataset.id = piste.id;
-
-    const titre = element('button', 'morceau');
-    const vignette = element('img');
-    vignette.src = piste.pochette || 'icone-180.png';
-    vignette.alt = '';
-    titre.append(vignette, element('span', '', piste.nom));
-    titre.onclick = () => choisir(piste.id);
-
-    const plus = element('button', 'plus', '⋯');
-    plus.setAttribute('aria-label', `Options pour ${piste.nom}`);
-    plus.onclick = () => ouvrirMenu(piste);
-
-    ligne.append(titre, plus);
-    liste.append(ligne);
-  });
-  $('vide').hidden = pistes.length > 0;
-  $('actions').hidden = pistes.length === 0;
 }
 
 function afficherSuite() {
@@ -446,14 +486,6 @@ function afficherSuite() {
     suite.append(ligne);
   }
   if (!suite.children.length) suite.append(element('li', 'aide', 'Rien après ce morceau.'));
-}
-
-let pisteDuMenu = null;
-
-function ouvrirMenu(piste) {
-  pisteDuMenu = piste;
-  $('menu-titre').textContent = piste.nom;
-  $('menu').showModal();
 }
 
 function majBouton() {
@@ -527,10 +559,6 @@ $('reprise').onchange = (e) => {
   if (prefs.reprise) garderPosition();
   else localStorage.removeItem(CLE_REPRISE);
 };
-$('menu-ensuite').onclick = () => { $('menu').close(); mettreEnFile(pisteDuMenu.id, true); };
-$('menu-file').onclick = () => { $('menu').close(); mettreEnFile(pisteDuMenu.id, false); };
-$('menu-supprimer').onclick = () => { $('menu').close(); supprimer(pisteDuMenu); };
-$('menu-annuler').onclick = () => $('menu').close();
 $('progression').oninput = (e) => {
   if (Number.isFinite(audio.duration)) audio.currentTime = (e.target.value / 1000) * audio.duration;
 };
@@ -566,6 +594,7 @@ audio.ontimeupdate = () => {
   $('position').textContent = minutes(audio.currentTime);
   if (audio.duration) $('progression').value = (audio.currentTime / audio.duration) * 1000;
   verifierMinuterie();
+  compterEcoute();
   if (!$('lecteur').hidden) afficherReste();
   if (Date.now() - dernierEnregistrement > 5000) garderPosition();
 };
@@ -608,24 +637,3 @@ if ('serviceWorker' in navigator) {
   });
   navigator.serviceWorker.register('sw.js');
 }
-
-(async () => {
-  $('reprise').checked = prefs.reprise;
-  $('vitesse').value = String(prefs.vitesse);
-  reglerAleatoire(prefs.aleatoire);
-  reglerRepetition(prefs.repetition);
-  $('actions').hidden = true;
-  afficherJournal();
-  noter('ouverture de l\'appli');
-  try {
-    base = await ouvrirBase();
-    await charger();
-    reprendre();
-    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
-    if (localStorage.getItem(CLE_GITHUB)) $('cle').placeholder = 'Clé enregistrée';
-    await recevoir();
-  } catch (erreur) {
-    $('message').textContent = 'Impossible d\'accéder au stockage du téléphone.';
-    noter(`stockage indisponible (${erreur && erreur.name})`);
-  }
-})();

@@ -1,8 +1,8 @@
 'use strict';
 
-// Extrait l'image rangée dans un fichier M4A (moov > udta > meta > ilst > covr > data).
-// Renvoie un Blob, ou null si le fichier n'en contient pas.
-async function extrairePochette(fichier) {
+// Lit ce qui est écrit dans un fichier M4A (moov > udta > meta > ilst) : artiste, album et pochette.
+// Renvoie un objet vide si le fichier ne contient rien de lisible.
+async function lireEtiquettes(fichier) {
   const nomBloc = (vue, o) => String.fromCharCode(...new Uint8Array(vue.buffer, o + 4, 4));
 
   // Cherche le bloc « moov » sans lire tout le fichier en mémoire.
@@ -18,32 +18,47 @@ async function extrairePochette(fichier) {
     } else if (taille === 0) {
       taille = fichier.size - debut;
     }
-    if (taille < entete) return null;
+    if (taille < entete) return {};
     if (nomBloc(vue, 0) === 'moov') {
       moov = await fichier.slice(debut + entete, debut + taille).arrayBuffer();
       break;
     }
     debut += taille;
   }
-  if (!moov) return null;
+  if (!moov) return {};
 
   const vue = new DataView(moov);
-  let [o, fin] = [0, moov.byteLength];
-  for (const voulu of ['udta', 'meta', 'ilst', 'covr', 'data']) {
-    let trouve = false;
-    while (o + 8 <= fin) {
+  // Liste les blocs rangés entre « debut » et « fin ».
+  const blocs = (debut, fin) => {
+    const trouves = {};
+    for (let o = debut; o + 8 <= fin;) {
       const taille = vue.getUint32(o);
-      if (taille < 8 || o + taille > fin) return null;
-      if (nomBloc(vue, o) === voulu) {
-        fin = o + taille;
-        o += voulu === 'meta' ? 12 : 8;   // « meta » a 4 octets de plus
-        trouve = true;
-        break;
-      }
+      if (taille < 8 || o + taille > fin) break;
+      trouves[nomBloc(vue, o)] ??= { debut: o + 8, fin: o + taille };
       o += taille;
     }
-    if (!trouve) return null;
+    return trouves;
+  };
+
+  const udta = blocs(0, moov.byteLength).udta;
+  const meta = udta && blocs(udta.debut, udta.fin).meta;
+  const ilst = meta && blocs(meta.debut + 4, meta.fin).ilst;   // « meta » a 4 octets de plus
+  if (!ilst) return {};
+  const champs = blocs(ilst.debut, ilst.fin);
+  const donnee = (nom) => champs[nom] && blocs(champs[nom].debut, champs[nom].fin).data;
+  const texte = (nom) => {
+    const d = donnee(nom);
+    return d ? new TextDecoder().decode(moov.slice(d.debut + 8, d.fin)).trim() : '';
+  };
+
+  const infos = {};
+  const artiste = texte('©ART').replace(/\s*-\s*Topic$/i, '').replace(/\s*(VEVO|OFFICIEL|OFFICIAL)$/i, '');
+  if (artiste) infos.artiste = artiste;
+  if (texte('©alb')) infos.album = texte('©alb');
+  const image = donnee('covr');
+  if (image) {
+    const type = vue.getUint32(image.debut) === 14 ? 'image/png' : 'image/jpeg';
+    infos.pochette = new Blob([moov.slice(image.debut + 8, image.fin)], { type });
   }
-  const type = vue.getUint32(o) === 14 ? 'image/png' : 'image/jpeg';
-  return new Blob([moov.slice(o + 8, fin)], { type });
+  return infos;
 }
