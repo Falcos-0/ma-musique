@@ -343,6 +343,8 @@ function dessinerAjouter() {
   $('connexion-absente').hidden = reliee;
   $('ajout').hidden = !reliee;
   afficherDestination();
+  afficherMoyen();
+  $('aide-telephone').hidden = prefs.moyen !== 'telephone';
 }
 
 function dessinerReglages() {

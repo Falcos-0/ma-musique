@@ -1,7 +1,9 @@
 'use strict';
 
-// Ajout de musiques : le téléphone dépose une demande (un lien) dans le dépôt privé, le programme du PC
-// prépare la musique, puis le téléphone la récupère et l'efface du dépôt.
+// Ajout de musiques. Deux façons de les préparer :
+// - avec ce téléphone : l'appli ouvre a-Shell, qui lance « telephone/ma_musique.py » ;
+// - avec le PC : l'appli dépose une demande (un lien) dans le dépôt privé, que le PC lit.
+// Dans les deux cas, la musique arrive dans le dépôt privé ; l'appli la récupère et l'efface.
 
 const DEPOT = 'https://api.github.com/repos/Falcos-0/ma-musique-prive';
 const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac' };
@@ -181,10 +183,36 @@ async function choisirDestination() {
   afficherDestination();
 }
 
+const MOYENS = { telephone: 'Ce téléphone', pc: 'Mon PC' };
+
+function afficherMoyen() {
+  $('moyen-nom').textContent = MOYENS[prefs.moyen] || MOYENS.pc;
+}
+
+async function choisirMoyen() {
+  const choix = Object.entries(MOYENS).map(([valeur, texte]) => ({ valeur, texte }));
+  const valeur = await proposer('Télécharger avec', choix, prefs.moyen || 'pc');
+  if (valeur === undefined) return;
+  prefs.moyen = valeur;
+  garderPrefs();
+  dessiner();
+}
+
+const ouvrirAShell = (argument) => {
+  location.href = `ashell:${encodeURIComponent(`python ~/Documents/ma_musique.py ${argument}`)}`;
+};
+
 async function envoyerDemande() {
   const lien = lienYouTube($('lien').value);
   if (!lien) return dire('Colle d’abord un lien YouTube');
   const playlist = destination;
+  if (prefs.moyen === 'telephone') {
+    // Un seul mot codé : ni espace ni guillemet, donc rien que a-Shell puisse mal comprendre.
+    const code = enBase64(JSON.stringify({ lien, playlist })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    $('lien').value = '';
+    noter(`envoyé à a-Shell : ${lien}`);
+    return ouvrirAShell(code);
+  }
   $('envoyer').disabled = true;
   try {
     await demander(adresse('demandes', `${Date.now()}.json`), undefined, {
@@ -208,6 +236,8 @@ async function envoyerDemande() {
 /* ---------- Branchements ---------- */
 
 $('destination').onclick = choisirDestination;
+$('moyen').onclick = choisirMoyen;
+$('mise-a-jour').onclick = () => ouvrirAShell('maj');
 $('envoyer').onclick = envoyerDemande;
 $('coller').onclick = async () => {
   try {

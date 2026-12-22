@@ -160,9 +160,9 @@
     <section class="page" id="page-ajouter" hidden>
       <header class="entete"><h1>Ajouter</h1></header>
       <div class="carte" id="connexion-absente">
-        <h2>Relie d'abord ton PC</h2>
-        <p class="aide">C'est ton PC qui prépare les musiques YouTube. Il suffit de le relier une seule fois.</p>
-        <button class="bouton principal large" data-aller="reglages">Relier mon PC</button>
+        <h2>Colle d'abord ta clé</h2>
+        <p class="aide">Les musiques YouTube passent par ton dépôt GitHub privé. Il suffit de coller la clé une seule fois.</p>
+        <button class="bouton principal large" data-aller="reglages">Coller ma clé</button>
       </div>
       <div class="carte" id="ajout">
         <h2>Avec un lien YouTube</h2>
@@ -172,7 +172,9 @@
           <button id="coller" class="texte">Coller</button>
         </div>
         <button id="destination" class="rangee" data-ic="playlists"><span>Ranger dans</span><span class="valeur" id="destination-nom">Aucune playlist</span></button>
+        <button id="moyen" class="rangee" data-ic="actualiser"><span>Télécharger avec</span><span class="valeur" id="moyen-nom">Mon PC</span></button>
         <button id="envoyer" class="bouton principal large">Ajouter cette musique</button>
+        <p class="aide" id="aide-telephone" hidden>a-Shell s'ouvre et travaille. Garde-le à l'écran jusqu'à « C'EST BON », puis reviens ici : le son arrive tout seul.</p>
       </div>
       <div id="en-attente" hidden>
         <h2>En préparation sur ton PC</h2>
@@ -211,10 +213,11 @@
         <button class="rangee" data-ic="stats" data-aller="stats"><span>Mes écoutes</span></button>
       </div>
 
-      <h2>Ton PC</h2>
+      <h2>Ajout par lien</h2>
       <div class="groupe" id="pc-relie">
-        <div class="rangee"><span>Relié à ton PC<small>Les nouvelles musiques arrivent à l'ouverture</small></span><span class="valeur" data-ic="coche"></span></div>
+        <div class="rangee"><span>Clé enregistrée<small>Les nouvelles musiques arrivent à l'ouverture</small></span><span class="valeur" data-ic="coche"></span></div>
         <button class="rangee" data-ic="actualiser" id="recevoir"><span>Vérifier maintenant</span></button>
+        <button class="rangee" data-ic="sauver" id="mise-a-jour"><span>Mettre à jour a-Shell<small>Si les téléchargements ne marchent plus sur ce téléphone</small></span></button>
         <button class="rangee danger" data-ic="corbeille" id="oublier"><span>Oublier la clé</span></button>
       </div>
       <div class="carte" id="pc-non-relie">
@@ -243,7 +246,7 @@
         </div>
         <pre id="journal"></pre>
       </details>
-      <p class="aide centre" id="version">Version 7</p>
+      <p class="aide centre" id="version">Version 8</p>
     </section>
 
     <!-- Statistiques -->

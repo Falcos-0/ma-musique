@@ -376,3 +376,5 @@ form input[type="text"] { display: block; width: 100%; min-height: 48px; margin-
 .coche .infos { color: var(--discret); font-size: 13px; }
 .coche input { -webkit-appearance: none; appearance: none; width: 28px; height: 28px; flex: none; margin: 0; border: 2px solid var(--discret); border-radius: 50%; }
 .coche input:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4L18 8'/%3E%3C/svg%3E") center / 22px no-repeat; }
+
+#aide-telephone { margin: 12px 0 0; }
