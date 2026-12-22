@@ -29,6 +29,7 @@ FICHIER_CLE = Path(os.environ.get('MM_CLE', Path.home() / 'Library' / 'ma-musiqu
 SITES = {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'}
 TAILLE_MAX = 95 * 1024 * 1024   # GitHub refuse les fichiers de plus de 100 Mo
 ESSAIS = 8
+ATTENTE = 60   # secondes sans aucun progrès avant de dire que ffmpeg est bloqué
 
 
 class Souci(Exception):
@@ -206,14 +207,56 @@ def lisible(fichier):
     return {b'moov', b'mdat'} <= blocs and b'moof' not in blocs
 
 
+def lancer_ffmpeg(arguments, cible, duree, dossier):
+    """Lance ffmpeg ; renvoie '' si le fichier est prêt, sinon l'erreur.
+
+    Dans a-Shell, Python ne referme pas les canaux (« PIPE ») d'une commande : les lire bloque pour
+    toujours. Tout passe donc par des fichiers, et c'est l'avancement écrit par ffmpeg qui fait foi."""
+    suivi, journal = dossier / 'avance.txt', dossier / 'erreurs.txt'
+    suivi.unlink(missing_ok=True)
+    sortie = os.open(journal, os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+    try:
+        commande = subprocess.Popen(
+            ['ffmpeg', '-nostdin', '-v', 'error', '-nostats', '-progress', str(suivi), '-y', *arguments, str(cible)],
+            stdin=subprocess.DEVNULL, stdout=sortie, stderr=sortie)
+    finally:
+        if os.name == 'nt':   # dans a-Shell, ffmpeg se sert de ce même numéro de fichier et le ferme lui-même
+            os.close(sortie)
+    etat, change, affiche = None, time.time(), 0
+    while True:
+        time.sleep(0.3)
+        code = commande.poll()
+        texte = suivi.read_text('utf-8', 'replace') if suivi.exists() else ''
+        nouveau = (len(texte), cible.stat().st_size if cible.exists() else 0)
+        if nouveau != etat:
+            etat, change = nouveau, time.time()
+        calme = time.time() - change
+        temps = re.findall(r'out_time_us=(\d+)', texte)
+        part = min(99, int(int(temps[-1]) / 10000 / duree)) if temps and duree else 0
+        if part >= affiche + 20:
+            affiche = part - part % 20
+            dire(f'  {affiche} %')
+        if (code == 0 or calme > 2) and 'progress=end' in texte and lisible(cible):
+            return ''
+        if code or (code == 0 and calme > 5):
+            return journal.read_text('utf-8', 'replace').strip()[-300:] or f'ffmpeg s’est arrêté (code {code})'
+        if calme > ATTENTE:
+            # Encore en route quelque part : en lancer un second dans la même appli serait risqué.
+            raise Souci(f'ffmpeg est bloqué à {part} %. Ferme complètement a-Shell, puis réessaie. '
+                        + journal.read_text('utf-8', 'replace').strip()[-300:])
+
+
 def preparer(info, titre, dossier):
     """Répare la durée, met au même volume que les autres et ajoute artiste, album et pochette."""
     source, cible, image = dossier / 'source.m4a', dossier / 'pret.m4a', pochette(info, dossier)
     artistes = info.get('artists') or [info.get('artist') or info.get('uploader') or '']
-    textes = ['-metadata', f'title={titre}', '-metadata', f'artist={", ".join(a for a in artistes if a)}',
-              '-metadata', f'album={info.get("album") or ""}']
+    # Dans un fichier : aucun titre bizarre ne peut gêner la commande.
+    protege = lambda texte: re.sub(r'([=;#\\])', r'\\\1', ' '.join(texte.split()))
+    textes = dossier / 'textes.txt'
+    textes.write_text(f';FFMETADATA1\ntitle={protege(titre)}\nartist={protege(", ".join(a for a in artistes if a))}\n'
+                      f'album={protege(info.get("album") or "")}\n', 'utf-8')
     volume = ['-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100']
-    avec_image = ['-i', str(image)], ['-map', '1:v:0', '-c:v', 'copy', '-disposition:v', 'attached_pic']
+    avec_image = ['-i', str(image)], ['-map', '2:v:0', '-c:v', 'copy', '-disposition:v', 'attached_pic']
     # Du mieux au minimum : si ffmpeg ne sait pas tout faire ici, on garde au moins la bonne durée.
     recettes = [(volume, True, ''), (volume, False, 'sans pochette'),
                 (['-c:a', 'copy'], True, 'volume non réglé'), (['-c:a', 'copy'], False, 'volume non réglé, sans pochette')]
@@ -224,18 +267,17 @@ def preparer(info, titre, dossier):
         entree, sortie = avec_image if veut_image else ([], [])
         cible.unlink(missing_ok=True)
         try:
-            resultat = subprocess.run(
-                ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', str(source), *entree, '-map', '0:a:0', *sortie,
-                 *textes, *son, '-movflags', '+faststart', str(cible)],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            erreur = lancer_ffmpeg(
+                ['-i', str(source), '-f', 'ffmetadata', '-i', str(textes), *entree, '-map', '0:a:0', *sortie,
+                 '-map_metadata', '1', *son, '-movflags', '+faststart'],
+                cible, info.get('duration') or 0, dossier)
         except OSError as souci:
             erreur = str(souci)
             break
-        if resultat.returncode == 0 and lisible(cible):
+        if not erreur:
             if manque:
                 dire(f'({manque})')
             return cible
-        erreur = resultat.stderr.decode('utf-8', 'replace').strip()[-300:]
     raise Souci(f'La musique n’a pas pu être préparée : {erreur or "ffmpeg ne répond pas"}')
 
 
@@ -246,7 +288,7 @@ def ajouter(lien, playlist):
         dire('Téléchargement…')
         info = telecharger(lien, dossier)
         titre = propre(info.get('title') or '')
-        dire(f'{titre}\nPréparation du son…')
+        dire(f'{titre}\nPréparation du son… (garde a-Shell à l’écran)')
         octets = preparer(info, titre, dossier).read_bytes()
     if len(octets) > TAILLE_MAX:
         raise Souci('Cette vidéo est trop longue.')
