@@ -257,6 +257,10 @@ nav button[aria-current] { color: var(--accent-texte); }
 #message {
   position: fixed;
   z-index: 5;
+  inset: auto;
+  margin: 0;
+  border: 0;
+  overflow: visible;
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom) + 138px);
   transform: translateX(-50%);
@@ -273,8 +277,11 @@ nav button[aria-current] { color: var(--accent-texte); }
   pointer-events: none;
 }
 #message:empty { display: none; }
+#message .ic { width: 19px; height: 19px; margin: -3px 7px -4px -2px; vertical-align: baseline; stroke-width: 2.6; }
 /* Dans le lecteur, le message passe en haut pour ne cacher aucun bouton. */
 body:has(#lecteur:not([hidden])) #message { bottom: auto; top: calc(env(safe-area-inset-top) + 62px); }
+/* Les panneaux occupent le bas : le message se met au-dessus. */
+body:has(dialog[open]) #message { bottom: auto; top: calc(env(safe-area-inset-top) + 14px); }
 
 /* ---------- Lecteur plein écran : toujours sombre, teinté par la pochette ---------- */
 

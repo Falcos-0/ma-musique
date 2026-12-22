@@ -282,7 +282,7 @@ $('recevoir').onclick = () => recevoir();
 $('oublier').onclick = async () => {
   if (!await confirmer('Oublier la clé ?', 'Pour ajouter des musiques par lien, il faudra la coller à nouveau.', 'Oublier la clé')) return;
   localStorage.removeItem(CLE_GITHUB);
-  dire('Clé effacée de ce téléphone');
+  confirme('Clé effacée de ce téléphone');
   dessiner();
 };
 document.addEventListener('visibilitychange', verifierArrivees);

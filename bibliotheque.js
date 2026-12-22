@@ -399,13 +399,14 @@ async function trier(v) {
   prefs.tris[v] = tri;
   garderPrefs();
   dessiner();
+  confirme(`Tri : ${choix.find((c) => c.valeur === tri).texte}`);
 }
 
 /* ---------- Favoris et écoutes ---------- */
 
 async function basculerFavori(piste) {
   await changerInfos(piste, { favori: !piste.favori });
-  dire(piste.favori ? 'Ajouté à tes favoris' : 'Retiré de tes favoris');
+  confirme(piste.favori ? 'Ajouté à tes favoris' : 'Retiré de tes favoris');
   dessiner();
   if (piste.id === courantId) majCourant();
 }
@@ -450,13 +451,16 @@ async function creerPlaylist() {
 
 async function creerEtOuvrir() {
   const playlist = await creerPlaylist();
-  if (playlist) ouvrirVue(playlist.id);
+  if (!playlist) return;
+  ouvrirVue(playlist.id);
+  confirme(`Playlist « ${playlist.nom} » créée`);
 }
 
 async function retirerDe(playlist, id) {
   playlist.morceaux = playlist.morceaux.filter((x) => x !== id);
   await garderPlaylists();
   dessiner();
+  confirme(`Retiré de « ${playlist.nom} »`);
 }
 
 function ligneACocher(visuel, texte, coche, action) {
@@ -473,6 +477,7 @@ const ranger = async (playlist, id, dedans) => {
   if (!dedans) return retirerDe(playlist, id);
   playlist.morceaux.push(id);
   await garderPlaylists();
+  confirme(`Ajouté à « ${playlist.nom} »`);
 };
 
 // Un morceau, toutes les playlists.
@@ -524,6 +529,7 @@ async function optionsDeLaVue() {
     playlist.nom = nom;
     await garderPlaylists();
     dessiner();
+    confirme('Playlist renommée');
   }
   if (action === 'supprimer') {
     if (!await confirmer(`Supprimer « ${playlist.nom} » ?`, 'Les musiques restent dans l’appli.', 'Supprimer la playlist')) return;
@@ -532,6 +538,7 @@ async function optionsDeLaVue() {
     garderPrefs();
     await garderPlaylists();
     allerA('playlists');
+    confirme('Playlist supprimée');
   }
 }
 
@@ -566,8 +573,9 @@ function glisser(depart, ligne, poignee, playlist) {
   poignee.onpointerup = poignee.onpointercancel = () => {
     poignee.onpointermove = poignee.onpointerup = poignee.onpointercancel = null;
     ligne.classList.remove('saisie');
+    const avant = playlist.morceaux.join();
     playlist.morceaux = [...ligne.parentNode.children].map((l) => Number(l.dataset.id));
-    garderPlaylists();
+    if (playlist.morceaux.join() !== avant) garderPlaylists().then(() => confirme('Nouvel ordre enregistré'));
   };
 }
 
@@ -610,7 +618,7 @@ function ouvrirEdition(piste) {
     };
     if (nouvelle) Object.assign(changements, { image: nouvelle, petite: await miniature(nouvelle) });
     await changerInfos(piste, changements);
-    dire('Modifications enregistrées');
+    confirme('Modifications enregistrées');
     dessiner();
     majCourant();
   };
@@ -662,7 +670,7 @@ async function sauvegarder() {
   const fichier = new File([JSON.stringify(contenuSauvegarde())], 'ma-musique-sauvegarde.json', { type: 'application/json' });
   // Sur iPhone, la feuille de partage permet « Enregistrer dans Fichiers ».
   if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
-    try { await navigator.share({ files: [fichier] }); return; }
+    try { await navigator.share({ files: [fichier] }); return confirme('Sauvegarde enregistrée'); }
     catch (erreur) { if (erreur.name === 'AbortError') return; }
   }
   const lien = element('a');
@@ -670,6 +678,7 @@ async function sauvegarder() {
   lien.download = fichier.name;
   lien.click();
   setTimeout(() => URL.revokeObjectURL(lien.href), 10000);
+  confirme('Sauvegarde enregistrée');
 }
 
 /* ---------- Branchements ---------- */
@@ -733,7 +742,8 @@ $('choix-nouvelle').onclick = async () => {
   playlist.morceaux.push(pisteDuMenu.id);
   await garderPlaylists();
   if ($('choix').open) afficherChoix();
-  else { dire(`Rangé dans « ${playlist.nom} »`); dessiner(); }
+  else dessiner();
+  confirme(`Ajouté à « ${playlist.nom} »`);
 };
 $('coeur').onclick = () => { const piste = trouver(courantId); if (piste) basculerFavori(piste); };
 $('sauvegarder').onclick = sauvegarder;
@@ -741,7 +751,7 @@ $('restaurer').onchange = async (e) => {
   const fichier = e.target.files[0];
   e.target.value = '';
   if (!fichier) return;
-  try { dire(`Sauvegarde restaurée : ${pluriel(await restaurer(await fichier.text()), 'musique')} à jour`); }
+  try { confirme(`Sauvegarde restaurée : ${pluriel(await restaurer(await fichier.text()), 'musique')} à jour`); }
   catch { dire('Ce fichier n’est pas une sauvegarde de Ma Musique.'); }
 };
 

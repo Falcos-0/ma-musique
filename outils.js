@@ -60,7 +60,7 @@ $('coupe-garder').onclick = async () => {
   await changerInfos(pisteCoupee, { debut: coupe.debut, fin: coupe.fin });
   majBoucle();
   if (pisteCoupee.id === courantId && coupe.fin && audio.currentTime >= coupe.fin) audio.currentTime = coupe.debut;
-  dire(coupe.debut || coupe.fin ? 'Coupure enregistrée' : 'Le morceau sera lu en entier');
+  confirme(coupe.debut || coupe.fin ? 'Coupure enregistrée' : 'Le morceau sera lu en entier');
 };
 // Pendant le réglage, on peut toucher Lecture et écouter après la fin choisie : elle ne compte qu'ensuite.
 audio.addEventListener('timeupdate', () => {
@@ -138,7 +138,7 @@ $('barre-playlist').onclick = async () => {
   playlist.morceaux.push(...nouveaux);
   await garderPlaylists();
   finirSelection();
-  dire(nouveaux.length ? `${pluriel(nouveaux.length, 'musique')} dans « ${playlist.nom} »` : `Déjà dans « ${playlist.nom} »`);
+  confirme(nouveaux.length ? `${pluriel(nouveaux.length, 'musique')} dans « ${playlist.nom} »` : `Déjà dans « ${playlist.nom} »`);
 };
 $('barre-retirer').onclick = async () => {
   const playlist = playlistDe(vueDuChoix());
@@ -146,7 +146,7 @@ $('barre-retirer').onclick = async () => {
   playlist.morceaux = playlist.morceaux.filter((id) => !ids.has(id));
   await garderPlaylists();
   finirSelection();
-  dire(`${pluriel(ids.size, 'musique')} en moins dans « ${playlist.nom} »`);
+  confirme(`${pluriel(ids.size, 'musique')} en moins dans « ${playlist.nom} »`);
 };
 $('barre-copier').onclick = () => copierFichiers(pistesChoisies());
 $('barre-supprimer').onclick = async () => {
@@ -155,7 +155,7 @@ $('barre-supprimer').onclick = async () => {
   if (!await confirmer(`Supprimer ${n} ?`, 'Elles seront effacées de ce téléphone.', `Supprimer ${n}`)) return;
   for (const piste of liste) await effacerPiste(piste);
   finirSelection();
-  dire(`${n} en moins`);
+  confirme(`${n} en moins`);
 };
 
 /* ---------- Copier les fichiers hors de l'appli ---------- */
@@ -170,6 +170,7 @@ async function copierFichiers(liste) {
   try {
     await navigator.share({ files: fichiers });
     if (choisies) finirSelection();
+    confirme(fichiers.length > 1 ? 'Copies terminées' : 'Copie terminée');
   } catch (erreur) {
     if (erreur.name !== 'AbortError') dire('La copie n’a pas marché. Essaie avec moins de musiques à la fois.');
   }
@@ -242,7 +243,7 @@ function dessinerDoublons() {
     const durees = g.map((p) => (p.duree ? minutes(p.duree) : '')).filter(Boolean).join(' et ');
     corps.append(image(imageDe(g[0])), textes(g[0].nom, [g[0].artistes, `${g.length} fois`, durees].filter(Boolean).join(' · ')));
     const b = element('button', 'bouton mince', 'Réunir');
-    b.onclick = async () => { await reunir(g); dessinerDoublons(); dessiner(); };
+    b.onclick = async () => { await reunir(g); dessinerDoublons(); dessiner(); confirme('Doublon réuni'); };
     ligne.append(corps, b);
     return ligne;
   }));
@@ -256,7 +257,7 @@ $('doublons-tout').onclick = async () => {
   for (const g of groupes) await reunir(g);
   dessinerDoublons();
   dessiner();
-  dire(`${pluriel(n, 'doublon')} en moins`);
+  confirme(`${pluriel(n, 'doublon')} en moins`);
 };
 
 /* ---------- Place utilisée ---------- */

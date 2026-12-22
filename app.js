@@ -192,7 +192,7 @@ async function importer(fichiers) {
 async function supprimer(piste) {
   if (!await confirmer(`Supprimer « ${piste.nom} » ?`, 'La musique sera effacée de ce téléphone.', 'Supprimer')) return;
   await effacerPiste(piste);
-  dire('Musique supprimée');
+  confirme('Musique supprimée');
   dessiner();
 }
 
@@ -397,7 +397,7 @@ function mettreEnFile(id, enPremier) {
   if (courantId === null) return choisir(id);
   if (enPremier) file.unshift(id);
   else file.push(id);
-  dire(enPremier ? 'Sera lu juste après' : 'Ajouté à la suite');
+  confirme(enPremier ? 'Sera lu juste après' : 'Ajouté à la suite');
   afficherSuite();
   garderPosition();
 }
@@ -546,6 +546,7 @@ function afficherSuite() {
     retirer.onclick = () => {
       if (rang !== null) file.splice(rang, 1);
       else ordre.splice(ordre.indexOf(id, pos + 1), 1);
+      confirme('Retiré de la suite');
       afficherSuite();
       garderPosition();
     };
@@ -604,7 +605,7 @@ function fermerLecteur() { $('lecteur').hidden = true; }
 $('ouvrir').onclick = ouvrirLecteur;
 $('fermer').onclick = fermerLecteur;
 $('lecteur-options').onclick = () => { const piste = trouver(courantId); if (piste) ouvrirMenu(piste); };
-$('suite-vider').onclick = () => { file = []; afficherSuite(); garderPosition(); };
+$('suite-vider').onclick = () => { file = []; afficherSuite(); garderPosition(); confirme('Tes ajouts sont enlevés de la suite'); };
 // Le morceau en cours et tout ce qui le suit deviennent une playlist.
 $('suite-garder').onclick = async () => {
   const ids = [...new Set([courantId, ...file, ...ordre.slice(pos + 1)])].filter(trouver);
@@ -613,7 +614,7 @@ $('suite-garder').onclick = async () => {
   if (!playlist) return;
   playlist.morceaux.push(...ids);
   await garderPlaylists();
-  dire(`${pluriel(ids.length, 'musique')} dans « ${playlist.nom} »`);
+  confirme(`${pluriel(ids.length, 'musique')} dans « ${playlist.nom} »`);
   dessiner();
 };
 $('ouvrir-file').onclick = () => { afficherSuite(); $('file').showModal(); };
@@ -651,15 +652,17 @@ $('aleatoire').onclick = () => {
   composerOrdre(courantId);
   afficherSuite();
   garderPosition();
-  dire(prefs.aleatoire ? 'Lecture aléatoire activée' : 'Lecture dans l’ordre');
+  confirme(prefs.aleatoire ? 'Lecture aléatoire activée' : 'Lecture dans l’ordre');
 };
 $('repetition').onclick = () => {
   reglerRepetition({ tout: 'un', un: 'non', non: 'tout' }[prefs.repetition]);
-  dire(TEXTES_REPETITION[prefs.repetition]);
+  confirme(TEXTES_REPETITION[prefs.repetition]);
 };
 $('vitesse').onclick = async () => {
   const valeur = await proposer('Vitesse de lecture', VITESSES.map((v) => ({ valeur: v, texte: texteVitesse(v) })), prefs.vitesse);
-  if (valeur) reglerVitesse(valeur);
+  if (!valeur) return;
+  reglerVitesse(valeur);
+  confirme(`Vitesse : ${texteVitesse(valeur).toLowerCase()}`);
 };
 $('minuterie').onclick = async () => {
   const choix = [
@@ -669,20 +672,24 @@ $('minuterie').onclick = async () => {
   ];
   const actuel = minuterie === null ? '0' : minuterie === 'fin' ? 'fin' : undefined;
   const valeur = await proposer('Arrêter la musique toute seule', choix, actuel);
-  if (valeur !== undefined) reglerMinuterie(valeur);
+  if (valeur === undefined) return;
+  reglerMinuterie(valeur);
+  confirme(valeur === '0' ? 'Pas d’arrêt automatique' : valeur === 'fin' ? 'Arrêt à la fin de ce morceau'
+    : valeur === '60' ? 'Arrêt dans 1 heure' : `Arrêt dans ${valeur} minutes`);
 };
 $('reprise').onchange = (e) => {
   prefs.reprise = e.target.checked;
   garderPrefs();
   if (prefs.reprise) garderPosition();
   else localStorage.removeItem(CLE_REPRISE);
+  confirme(prefs.reprise ? 'Reprise activée' : 'Reprise désactivée');
 };
 $('progression').oninput = (e) => {
   if (!Number.isFinite(audio.duration)) return;
   audio.currentTime = (e.target.value / 1000) * audio.duration;
   afficherAvance(e.target.value / 1000);
 };
-$('effacer').onclick = () => { localStorage.removeItem(CLE_JOURNAL); afficherJournal(); };
+$('effacer').onclick = () => { localStorage.removeItem(CLE_JOURNAL); afficherJournal(); confirme('Journal effacé'); };
 $('copier').onclick = async () => {
   await navigator.clipboard.writeText(localStorage.getItem(CLE_JOURNAL) || '');
   $('copier').textContent = 'Copié';

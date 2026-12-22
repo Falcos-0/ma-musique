@@ -41,11 +41,26 @@ document.querySelectorAll('[data-ic]').forEach((e) => e.prepend(icone(e.dataset.
 
 let effacement = null;
 
-function dire(texte) {
-  $('message').textContent = texte;
+// Plus le message est long, plus il reste affiché.
+function dire(texte, duree = 2500 + texte.length * 50) {
+  const m = $('message');
+  // Rouvert à chaque fois : il passe ainsi devant le panneau ouvert, au lieu d'être caché derrière.
+  if (m.showPopover) {
+    if (m.matches(':popover-open')) m.hidePopover();
+    m.showPopover();
+  }
+  m.textContent = texte;
   clearTimeout(effacement);
-  // Plus le message est long, plus il reste affiché.
-  effacement = setTimeout(() => { $('message').textContent = ''; }, 2500 + texte.length * 50);
+  effacement = setTimeout(() => {
+    m.textContent = '';
+    if (m.hidePopover && m.matches(':popover-open')) m.hidePopover();
+  }, duree);
+}
+
+// Ce que l'utilisateur vient de demander est fait : une coche et quelques mots, pendant 2 secondes.
+function confirme(texte) {
+  dire(texte, 2000);
+  $('message').prepend(icone('coche'));
 }
 
 /* ---------- Panneaux ---------- */
