@@ -120,6 +120,8 @@ h2 { margin: 28px 0 12px; font-size: 20px; line-height: 1.2; font-weight: 700; l
 .segments button { flex: 1; min-height: 36px; border-radius: 9px; text-align: center; font-size: 15px; font-weight: 600; color: var(--discret); }
 .segments button[aria-pressed="true"] { background: var(--carte); color: var(--texte); }
 #rayons { margin: 12px 0 16px; }
+#rayons[hidden] ~ #liste { margin-top: 12px; }
+[tabindex="-1"]:focus { outline: 0; }
 
 /* ---------- Accueil ---------- */
 
@@ -378,3 +380,36 @@ form input[type="text"] { display: block; width: 100%; min-height: 48px; margin-
 .coche input:checked { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4L18 8'/%3E%3C/svg%3E") center / 22px no-repeat; }
 
 #aide-telephone { margin: 12px 0 0; }
+
+.droite { display: flex; gap: 8px; }
+
+/* ---------- Plusieurs musiques à la fois ---------- */
+
+#barre { padding: 8px 12px calc(env(safe-area-inset-bottom) + 6px); border-top: 1px solid var(--trait); background: var(--carte); }
+#barre .tete { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+#barre .texte { min-height: 44px; padding: 0 8px; color: var(--accent-texte); font-weight: 600; }
+#barre-fin { text-align: right; }
+#barre .actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+#barre .actions button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; font-size: 12px; font-weight: 600; }
+#barre .danger { color: var(--danger); }
+#barre button:disabled { opacity: .35; }
+.achoisir .texte { flex: 1; }
+.rondcoche { width: 26px; height: 26px; flex: none; border: 2px solid var(--discret); border-radius: 50%; }
+.achoisir [aria-pressed="true"] .rondcoche { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4L18 8'/%3E%3C/svg%3E") center / 20px no-repeat; }
+
+/* ---------- Couper, doublons, filtre ---------- */
+
+.ecoute { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 16px 0 6px; font-size: 26px; font-variant-numeric: tabular-nums; }
+.ecoute .lecture { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: var(--sur-accent); }
+.reglage { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 8px; padding: 10px 0; }
+.reglage span { color: var(--discret); font-size: 14px; }
+.reglage b { display: block; color: var(--texte); font-size: 20px; font-variant-numeric: tabular-nums; }
+.reglage .bouton { min-height: 46px; padding: 0 12px; white-space: nowrap; }
+.reglage .bouton:last-child { color: var(--accent-texte); }
+#coupe .centre { padding: 6px 0 0; }
+.mince { min-height: 40px; padding: 0 14px; margin-left: 10px; font-size: 14px; }
+#doublons-liste { margin-top: 10px; }
+.colle { position: sticky; top: -22px; z-index: 1; margin-bottom: 8px; }
+.chiffres:has(div:nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
+.chiffres:has(div:nth-child(3)) div { padding: 14px 12px; }
+.chiffres:has(div:nth-child(3)) b { font-size: 24px; white-space: nowrap; }

@@ -44,10 +44,10 @@ function tirage(texte) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-function mixDuJour(liste, jour = new Date().toDateString()) {
+function mixDuJour(liste, jour = new Date().toDateString(), taille = TAILLE_MIX) {
   return liste.map((p) => [tirage(`${jour}|${p.id}`), p])
     .sort((a, b) => a[0] - b[0])
-    .slice(0, TAILLE_MIX)
+    .slice(0, taille)
     .map(([, p]) => p);
 }
 
@@ -63,6 +63,7 @@ function statistiques() {
   }));
   return {
     total: pistes.reduce((n, p) => n + p.ecoutes, 0),
+    temps: pistes.reduce((n, p) => n + p.ecoutes * p.duree, 0),
     morceaux: pistesDe('top').slice(0, 10),
     artistes: [...artistes.values()].sort((a, b) => b.ecoutes - a.ecoutes || comparer(a.nom, b.nom)).slice(0, 5)
   };
@@ -78,6 +79,7 @@ function dessinerStats() {
   };
   const chiffres = element('div', 'chiffres');
   chiffres.append(chiffre(s.total, s.total > 1 ? 'écoutes' : 'écoute'), chiffre(pistes.length, pistes.length > 1 ? 'musiques' : 'musique'));
+  if (s.temps) chiffres.append(chiffre(texteDuree(s.temps), 'de musique'));
   zone.replaceChildren(chiffres);
   if (!s.total) {
     zone.append(element('p', 'vide', 'Écoute quelques musiques pour voir tes préférées ici.'));

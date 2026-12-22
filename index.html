@@ -56,6 +56,9 @@
     <symbol id="i-ensuite" viewBox="0 0 24 24"><path d="M4 12h9M4 18h16"/><path d="M4 4.500v4l3.500-2z" fill="currentColor"/><path d="M11 6.500h9"/></symbol>
     <symbol id="i-sauver" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
     <symbol id="i-restaurer" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 20h14"/></symbol>
+    <symbol id="i-horloge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></symbol>
+    <symbol id="i-boussole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.500 8.500l-2 5-5 2 2-5z" fill="currentColor"/></symbol>
+    <symbol id="i-ciseaux" viewBox="0 0 24 24"><circle cx="6.500" cy="6.500" r="2.700"/><circle cx="6.500" cy="17.500" r="2.700"/><path d="M8.800 8L20 17M8.800 16L20 7"/></symbol>
     <symbol id="i-actualiser" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500"/></symbol>
   </svg>
 
@@ -82,6 +85,8 @@
         </div>
         <h2>Ajoutés récemment</h2>
         <div id="recents" class="defile"></div>
+        <h2 id="entendus-titre">Écoutés récemment</h2>
+        <div id="entendus" class="defile"></div>
         <h2>Tes playlists</h2>
         <div id="accueil-playlists" class="defile"></div>
       </div>
@@ -102,7 +107,10 @@
     <section class="page" id="page-musiques" hidden>
       <header class="entete">
         <h1>Musiques</h1>
-        <button id="tri" class="rond" data-ic="tri" aria-label="Trier"></button>
+        <span class="droite">
+          <button id="choisir" class="rond" data-ic="coche" aria-label="Choisir plusieurs musiques"></button>
+          <button id="tri" class="rond" data-ic="tri" aria-label="Trier"></button>
+        </span>
       </header>
       <div class="champ" data-ic="loupe">
         <input id="recherche" type="search" placeholder="Filtrer mes musiques" autocomplete="off" aria-label="Filtrer mes musiques">
@@ -166,9 +174,9 @@
       </div>
       <div class="carte" id="ajout">
         <h2>Avec un lien YouTube</h2>
-        <p class="aide">Une vidéo ou une playlist entière. Dans YouTube, touche Partager, puis Copier le lien.</p>
+        <p class="aide">Une vidéo, une playlist entière ou plusieurs liens à la suite. Dans YouTube, touche Partager, puis Copier le lien.</p>
         <div class="champ" data-ic="lien">
-          <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle le lien ici" aria-label="Lien YouTube">
+          <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle un ou plusieurs liens" aria-label="Lien YouTube">
           <button id="coller" class="texte">Coller</button>
         </div>
         <button id="destination" class="rangee" data-ic="playlists"><span>Ranger dans</span><span class="valeur" id="destination-nom">Aucune playlist</span></button>
@@ -230,12 +238,18 @@
         <button id="relier" class="bouton principal large">Relier</button>
       </div>
 
+      <h2>Mes musiques</h2>
+      <div class="groupe">
+        <div class="rangee"><span>Place utilisée<small id="place-detail"></small></span><span class="valeur" id="place"></span></div>
+        <button class="rangee" data-ic="loupe" id="doublons-ouvrir"><span>Chercher les doublons</span></button>
+      </div>
+
       <h2>Sauvegarde</h2>
       <div class="groupe">
         <button class="rangee" data-ic="sauver" id="sauvegarder"><span>Enregistrer une sauvegarde<small>Playlists, favoris et titres modifiés</small></span></button>
         <label class="rangee" data-ic="restaurer"><span>Restaurer une sauvegarde</span><input id="restaurer" class="cache" type="file" accept=".json,application/json"></label>
       </div>
-      <p class="aide">Facultatif. Les musiques et les photos choisies n'y sont pas.</p>
+      <p class="aide">Facultatif. Les musiques et les photos choisies n'y sont pas. Pour garder aussi les musiques : onglet Musiques, coche en haut, Tout, puis Copier.</p>
 
       <h2>En cas de problème</h2>
       <details class="groupe">
@@ -246,7 +260,7 @@
         </div>
         <pre id="journal"></pre>
       </details>
-      <p class="aide centre" id="version">Version 8</p>
+      <p class="aide centre" id="version">Version 9</p>
     </section>
 
     <!-- Statistiques -->
@@ -268,6 +282,21 @@
     <button class="lecture" data-ic="lecture" aria-label="Lecture"></button>
     <button class="suivant" data-ic="suivant" aria-label="Morceau suivant"></button>
   </footer>
+
+  <!-- Remplace les onglets quand on choisit plusieurs musiques -->
+  <div id="barre" hidden role="toolbar" aria-label="Musiques choisies">
+    <div class="tete">
+      <button id="barre-tout" class="texte">Tout</button>
+      <b id="barre-compte" role="status"></b>
+      <button id="barre-fin" class="texte">Terminé</button>
+    </div>
+    <div class="actions">
+      <button id="barre-playlist" data-ic="playlists"><span>Ranger</span></button>
+      <button id="barre-copier" data-ic="sauver"><span>Copier</span></button>
+      <button id="barre-retirer" data-ic="moins"><span>Retirer</span></button>
+      <button id="barre-supprimer" class="danger" data-ic="corbeille"><span>Supprimer</span></button>
+    </div>
+  </div>
 
   <nav aria-label="Écrans">
     <button data-onglet="accueil" data-ic="accueil">Accueil</button>
@@ -328,6 +357,8 @@
     <button id="menu-favori" class="rangee" data-ic="coeur"><span>Ajouter aux favoris</span></button>
     <button id="menu-playlists" class="rangee" data-ic="playlists"><span>Ranger dans une playlist</span></button>
     <button id="menu-modifier" class="rangee" data-ic="crayon"><span>Modifier titre, artiste, pochette</span></button>
+    <button id="menu-couper" class="rangee" data-ic="ciseaux"><span>Couper le début ou la fin</span></button>
+    <button id="menu-copier" class="rangee" data-ic="sauver"><span>Copier dans Fichiers</span></button>
     <button id="menu-retirer" class="rangee" data-ic="moins"><span>Retirer de cette playlist</span></button>
     <button id="menu-supprimer" class="rangee danger" data-ic="corbeille"><span>Supprimer du téléphone</span></button>
     <button class="bouton large" data-fermer>Annuler</button>
@@ -342,6 +373,8 @@
   <dialog id="file">
     <p class="gras">À suivre</p>
     <ul id="suite" class="morceaux"></ul>
+    <button id="suite-vider" class="bouton large">Enlever ce que j'ai ajouté</button>
+    <button id="suite-garder" class="bouton large">Garder en playlist</button>
     <button class="bouton large" data-fermer>Fermer</button>
   </dialog>
 
@@ -353,7 +386,8 @@
   </dialog>
 
   <dialog id="selection">
-    <p class="gras">Choisis les musiques</p>
+    <p class="gras" tabindex="-1" autofocus>Choisis les musiques</p>
+    <div class="champ colle" data-ic="loupe"><input id="selection-filtre" type="search" placeholder="Filtrer" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Filtrer les musiques"></div>
     <div id="selection-liste"></div>
     <button class="bouton principal large" data-fermer>Terminé</button>
   </dialog>
@@ -377,6 +411,26 @@
     </form>
   </dialog>
 
+  <dialog id="coupe">
+    <p class="gras" id="coupe-titre"></p>
+    <p class="aide">Écoute le morceau et touche « Ici » au bon moment. Le fichier n'est pas modifié.</p>
+    <div class="ecoute"><button class="lecture" data-ic="lecture" aria-label="Lecture"></button><b id="coupe-position">0:00</b></div>
+    <div class="reglage"><span>Commencer à<b id="coupe-debut"></b></span><button class="bouton" data-coupe="debut -1" aria-label="Commencer une seconde plus tôt">−1 s</button><button class="bouton" data-coupe="debut 1" aria-label="Commencer une seconde plus tard">+1 s</button><button class="bouton" data-coupe="debut ici" aria-label="Commencer ici">Ici</button></div>
+    <div class="reglage"><span>Finir à<b id="coupe-fin"></b></span><button class="bouton" data-coupe="fin -1" aria-label="Finir une seconde plus tôt">−1 s</button><button class="bouton" data-coupe="fin 1" aria-label="Finir une seconde plus tard">+1 s</button><button class="bouton" data-coupe="fin ici" aria-label="Finir ici">Ici</button></div>
+    <p class="aide centre" id="coupe-reste"></p>
+    <button id="coupe-garder" class="bouton principal large">Enregistrer</button>
+    <button id="coupe-entier" class="bouton large">Remettre en entier</button>
+    <button class="bouton large" data-fermer>Annuler</button>
+  </dialog>
+
+  <dialog id="doublons">
+    <p class="gras">Doublons</p>
+    <p class="aide" id="doublons-aide"></p>
+    <ul id="doublons-liste" class="morceaux"></ul>
+    <button id="doublons-tout" class="bouton principal large">Tout réunir</button>
+    <button class="bouton large" data-fermer>Fermer</button>
+  </dialog>
+
   <dialog id="confirmation">
     <p class="gras" id="confirmation-titre"></p>
     <p class="aide" id="confirmation-texte"></p>
@@ -390,6 +444,7 @@
   <script src="app.js"></script>
   <script src="ajout.js"></script>
   <script src="finitions.js"></script>
+  <script src="outils.js"></script>
   <script src="bibliotheque.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
 const audio = $('audio');
 
 let base = null;
+let index = new Map(); // les mêmes morceaux, retrouvés tout de suite par leur identifiant
 let pistes = [];     // { id, nom, artistes, album, favori, ecoutes, url, blob, … }, dans l'ordre d'ajout
 let courantId = null; // morceau chargé dans le lecteur
 let ordre = [];      // identifiants dans l'ordre de lecture (mélangé si aléatoire)
@@ -20,7 +21,7 @@ const prefs = Object.assign(
 );
 prefs.tris ??= { tous: prefs.tri || 'ajout' };   // un tri par liste
 const garderPrefs = () => localStorage.setItem(CLE_PREFS, JSON.stringify(prefs));
-const trouver = (id) => pistes.find((p) => p.id === id);
+const trouver = (id) => index.get(id);
 
 /* ---------- Journal d'essai ---------- */
 
@@ -34,7 +35,7 @@ function noter(texte) {
   const lignes = (localStorage.getItem(CLE_JOURNAL) || '').split('\n').filter(Boolean);
   lignes.push(`${heure} [${ecran}] ${texte}`);
   localStorage.setItem(CLE_JOURNAL, lignes.slice(-400).join('\n'));
-  afficherJournal();
+  if (page === 'reglages') afficherJournal();
 }
 
 function afficherJournal() {
@@ -74,7 +75,7 @@ function transaction(mode, action, magasin = 'morceaux') {
 const versPiste = (m, infos = {}) => {
   const piste = {
     id: m.id, original: m.nom, blob: m.blob,
-    url: URL.createObjectURL(m.blob), pochette: null, etiquettes: {}, infos
+    url: URL.createObjectURL(m.blob), pochette: null, petite: null, etiquettes: infos.fiche || {}, infos
   };
   appliquerInfos(piste);
   return piste;
@@ -101,23 +102,39 @@ function appliquerInfos(piste) {
     piste.image = image;
     piste.pochette = image ? URL.createObjectURL(image) : null;
   }
+  if (piste.petiteImage !== infos.petite) {
+    if (piste.petite) URL.revokeObjectURL(piste.petite);
+    piste.petiteImage = infos.petite;
+    piste.petite = infos.petite ? URL.createObjectURL(infos.petite) : null;
+  }
+  piste.duree = etiquettes.duree || 0;
+  piste.texte = null;   // texte de recherche, refait à la demande
 }
 
 // Pochettes, artistes et albums sont lus après l'affichage de la liste, un fichier à la fois.
+// Le résultat (« fiche ») est gardé : à l'ouverture suivante, il n'y a plus rien à relire.
+const estPret = (piste) => piste.infos.fiche && (piste.infos.petite || !piste.image);
 let preparation = Promise.resolve();
 function preparerPiste(piste) {
   preparation = preparation.then(async () => {
     try {
       const etiquettes = await lireEtiquettes(piste.blob);
       if (!trouver(piste.id)) return;
+      const { pochette, ...fiche } = etiquettes;
+      const nouveau = { fiche };
       piste.etiquettes = etiquettes;
       appliquerInfos(piste);
       majLigne(piste);
-      // Une seule fois par morceau : pochette carrée et légère, sans bandes noires.
-      if (etiquettes.pochette && !piste.infos.vignette) {
-        await changerInfos(piste, { vignette: await recadrer(etiquettes.pochette) });
-        majLigne(piste);
-      }
+      // Une seule fois par morceau : pochette carrée, sans bandes noires, et sa petite copie.
+      try {
+        if (pochette && !piste.infos.vignette) nouveau.vignette = await recadrer(pochette);
+        const image = piste.infos.image || nouveau.vignette || piste.infos.vignette;
+        if (image) nouveau.petite = await miniature(image);
+      } catch { /* image illisible : on garde l'icône */ }
+      if (!trouver(piste.id)) return;
+      piste.etiquettes = fiche;
+      await changerInfos(piste, nouveau);
+      majLigne(piste);
       if (piste.id === courantId) majCourant();
     } catch { /* fichier sans informations lisibles */ }
   });
@@ -126,6 +143,7 @@ function preparerPiste(piste) {
 function ajouter(morceau) {
   const piste = versPiste(morceau);
   pistes.push(piste);
+  index.set(piste.id, piste);
   if (ordre.length && contexte === 'tous') {
     source.push(piste.id);
     ordre.push(piste.id);
@@ -140,10 +158,12 @@ async function charger() {
   const parId = new Map(infos.map((i) => [i.id, i]));
   playlists = parId.get('playlists')?.liste || [];
   pistes = morceaux.map((m) => versPiste(m, parId.get(m.id)));
+  index = new Map(pistes.map((p) => [p.id, p]));
   chargee = true;
   dessiner();
-  pistes.forEach(preparerPiste);
-  preparation = preparation.then(dessiner); // artistes, albums et pochettes, une fois tout lus
+  const aPreparer = pistes.filter((p) => !estPret(p));
+  aPreparer.forEach(preparerPiste);
+  if (aPreparer.length) preparation = preparation.then(dessiner); // une fois tout lu
 }
 
 async function importer(fichiers) {
@@ -171,10 +191,17 @@ async function importer(fichiers) {
 
 async function supprimer(piste) {
   if (!await confirmer(`Supprimer « ${piste.nom} » ?`, 'La musique sera effacée de ce téléphone.', 'Supprimer')) return;
+  await effacerPiste(piste);
+  dire('Musique supprimée');
+  dessiner();
+}
+
+async function effacerPiste(piste) {
   await transaction('readwrite', (s) => s.delete(piste.id));
   await oublierInfos(piste.id);
   source = source.filter((id) => id !== piste.id);
   pistes.splice(pistes.indexOf(piste), 1);
+  index.delete(piste.id);
   file = file.filter((id) => id !== piste.id);
   const i = ordre.indexOf(piste.id);
   if (i >= 0) {
@@ -192,8 +219,7 @@ async function supprimer(piste) {
   }
   URL.revokeObjectURL(piste.url);
   if (piste.pochette) URL.revokeObjectURL(piste.pochette);
-  dire('Musique supprimée');
-  dessiner();
+  if (piste.petite) URL.revokeObjectURL(piste.petite);
   garderPosition();
 }
 
@@ -228,9 +254,51 @@ function charger_piste(id) {
   ecouteComptee = false;
   audio.src = piste.url;
   audio.defaultPlaybackRate = audio.playbackRate = prefs.vitesse;
+  tempsPrecedent = 0;
+  majBoucle();
   majCourant();
   majActif();
   return piste;
+}
+
+/* Début et fin choisis avec « Couper le début ou la fin » (le fichier n'est jamais modifié). */
+
+let tempsPrecedent = 0;   // pour ne réagir qu'en passant la fin en écoutant, pas en déplaçant le curseur
+const debutDe = (piste) => piste?.infos.debut || 0;
+const finDe = (piste) => piste?.infos.fin || 0;
+
+// L'iPhone sait répéter un morceau entier tout seul ; un morceau coupé, c'est à nous de le faire.
+function majBoucle() {
+  const piste = trouver(courantId);
+  audio.loop = prefs.repetition === 'un' && minuterie !== 'fin' && !debutDe(piste) && !finDe(piste);
+}
+
+// Un morceau coupé repart de son début si on retouche Lecture, au lieu de jouer la partie coupée.
+function arreterIci() {
+  audio.pause();
+  const piste = trouver(courantId);
+  if (finDe(piste)) audio.currentTime = tempsPrecedent = debutDe(piste);
+}
+
+function finDuMorceau() {
+  noter('fin du morceau');
+  if (minuterie === 'fin') { arreterIci(); return finMinuterie(); }
+  if (prefs.repetition === 'un') {
+    audio.currentTime = debutDe(trouver(courantId));
+    ecouteComptee = false;
+    return demarrer();
+  }
+  suivant(true);
+}
+
+function verifierFin() {
+  const t = audio.currentTime;
+  const avant = tempsPrecedent;
+  tempsPrecedent = t;
+  // Un morceau répété compte une écoute à chaque tour.
+  if (audio.loop && avant > audio.duration - 2 && t < 2) ecouteComptee = false;
+  const fin = finDe(trouver(courantId));
+  if (fin && avant < fin && t >= fin && t - avant < 3 && !audio.paused && !$('coupe').open) finDuMorceau();
 }
 
 function lire(id) {
@@ -275,7 +343,7 @@ function suivant(auto = false) {
   if (file.length) return lire(file.shift());
   if (!ordre.length) return toutLire(prefs.aleatoire);
   if (pos + 1 >= ordre.length) {
-    if (auto && prefs.repetition === 'non') return;
+    if (auto && prefs.repetition === 'non') return arreterIci();
     if (prefs.aleatoire) melanger(ordre);
     pos = -1;
   }
@@ -284,7 +352,8 @@ function suivant(auto = false) {
 }
 
 function precedent() {
-  if (audio.currentTime > 3 || !ordre.length) { audio.currentTime = 0; return; }
+  const debut = debutDe(trouver(courantId));
+  if (audio.currentTime > debut + 3 || !ordre.length) { audio.currentTime = debut; return; }
   // Après un morceau pris dans la file, on revient à celui d'avant.
   if (ordre[pos] === courantId) pos = (pos - 1 + ordre.length) % ordre.length;
   pos = Math.max(pos, 0);
@@ -304,7 +373,7 @@ const TEXTES_REPETITION = {
 function reglerRepetition(mode) {
   prefs.repetition = mode;
   garderPrefs();
-  audio.loop = mode === 'un' && minuterie !== 'fin';
+  majBoucle();
   changerIcone($('repetition'), mode === 'un' ? 'repeter-un' : 'repeter');
   $('repetition').setAttribute('aria-pressed', String(mode !== 'non'));
   $('repetition').setAttribute('aria-label', TEXTES_REPETITION[mode]);
@@ -341,7 +410,7 @@ function reglerMinuterie(valeur) {
   clearTimeout(alarme);
   minuterie = valeur === 'fin' ? 'fin' : Number(valeur) ? Date.now() + Number(valeur) * 60000 : null;
   if (typeof minuterie === 'number') alarme = setTimeout(verifierMinuterie, minuterie - Date.now());
-  audio.loop = prefs.repetition === 'un' && minuterie !== 'fin';
+  majBoucle();
   afficherReste();
 }
 
@@ -404,7 +473,7 @@ function majCourant() {
   document.querySelectorAll('#mini .artiste, #lecteur .artiste, #voiture .artiste').forEach((e) => { e.textContent = piste?.artistes || ''; });
   document.querySelector('#mini .pochette').src = piste?.pochette || 'icone-180.png';
   document.querySelector('#lecteur .pochette').src = piste?.pochette || 'icone-512.png';
-  $('mini').hidden = !piste;
+  $('mini').hidden = !piste || !!choisies;
   if (!piste) $('lecteur').hidden = true;
   $('provenance').textContent = nomDeVue(contexte);
   $('coeur').setAttribute('aria-pressed', String(!!piste?.favori));
@@ -473,13 +542,18 @@ function afficherSuite() {
       lire(id);
     };
     ligne.append(titre);
-    if (rang !== null) {
-      const retirer = boutonIcone('croix', `Retirer ${piste.nom} de la suite`, 'rond plus');
-      retirer.onclick = () => { file.splice(rang, 1); afficherSuite(); garderPosition(); };
-      ligne.append(retirer);
-    }
+    const retirer = boutonIcone('croix', `Retirer ${piste.nom} de la suite`, 'rond plus');
+    retirer.onclick = () => {
+      if (rang !== null) file.splice(rang, 1);
+      else ordre.splice(ordre.indexOf(id, pos + 1), 1);
+      afficherSuite();
+      garderPosition();
+    };
+    ligne.append(retirer);
     suite.append(ligne);
   }
+  $('suite-vider').hidden = !file.length;
+  $('suite-garder').hidden = !suite.children.length;
   if (!suite.children.length) {
     suite.append(element('li', 'vide', prefs.repetition === 'non' ? 'Rien après ce morceau.' : 'Ensuite, la liste recommence.'));
   }
@@ -530,6 +604,18 @@ function fermerLecteur() { $('lecteur').hidden = true; }
 $('ouvrir').onclick = ouvrirLecteur;
 $('fermer').onclick = fermerLecteur;
 $('lecteur-options').onclick = () => { const piste = trouver(courantId); if (piste) ouvrirMenu(piste); };
+$('suite-vider').onclick = () => { file = []; afficherSuite(); garderPosition(); };
+// Le morceau en cours et tout ce qui le suit deviennent une playlist.
+$('suite-garder').onclick = async () => {
+  const ids = [...new Set([courantId, ...file, ...ordre.slice(pos + 1)])].filter(trouver);
+  $('file').close();
+  const playlist = await creerPlaylist();
+  if (!playlist) return;
+  playlist.morceaux.push(...ids);
+  await garderPlaylists();
+  dire(`${pluriel(ids.length, 'musique')} dans « ${playlist.nom} »`);
+  dessiner();
+};
 $('ouvrir-file').onclick = () => { afficherSuite(); $('file').showModal(); };
 
 // Glisser vers le bas ferme le lecteur, comme dans les autres applis de musique.
@@ -541,7 +627,23 @@ $('lecteur').addEventListener('touchend', (e) => {
   if (!toucheDepart) return;
   const fin = e.changedTouches[0];
   const bas = fin.clientY - toucheDepart.clientY;
-  if (bas > 90 && bas > 2 * Math.abs(fin.clientX - toucheDepart.clientX)) fermerLecteur();
+  const cote = fin.clientX - toucheDepart.clientX;
+  if (bas > 90 && bas > 2 * Math.abs(cote)) fermerLecteur();
+  else balayer(cote, bas);
+}, { passive: true });
+
+// Glisser vers la gauche ou la droite change de morceau, dans le lecteur comme dans la barre du bas.
+function balayer(cote, bas) {
+  if (Math.abs(cote) < 70 || Math.abs(cote) < 2 * Math.abs(bas)) return;
+  if (cote < 0) suivant();
+  else precedent();
+}
+let barreDepart = null;
+$('mini').addEventListener('touchstart', (e) => { barreDepart = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+$('mini').addEventListener('touchend', (e) => {
+  if (!barreDepart) return;
+  const fin = e.changedTouches[0];
+  balayer(fin.clientX - barreDepart.clientX, fin.clientY - barreDepart.clientY);
 }, { passive: true });
 
 $('aleatoire').onclick = () => {
@@ -586,11 +688,7 @@ $('copier').onclick = async () => {
   $('copier').textContent = 'Copié';
 };
 
-audio.onended = () => {
-  noter('fin du morceau');
-  if (minuterie === 'fin') finMinuterie();
-  else suivant(true);
-};
+audio.onended = finDuMorceau;
 audio.onplay = () => { majBouton(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; };
 audio.onpause = () => {
   majBouton();
@@ -601,10 +699,9 @@ audio.onpause = () => {
 audio.onplaying = () => { noter('le son joue'); declarerCommandes(); majPosition(); };
 audio.onseeked = majPosition;
 audio.onloadedmetadata = () => {
-  if (positionAReprendre !== null) {
-    audio.currentTime = positionAReprendre;
-    positionAReprendre = null;
-  }
+  const depart = positionAReprendre ?? debutDe(trouver(courantId));
+  if (depart && depart < audio.duration) audio.currentTime = depart;
+  positionAReprendre = null;
   $('duree').textContent = minutes(audio.duration);
   majPosition();
 };
@@ -612,6 +709,7 @@ audio.ontimeupdate = () => {
   $('position').textContent = minutes(audio.currentTime);
   if (audio.duration) afficherAvance(audio.currentTime / audio.duration);
   verifierMinuterie();
+  verifierFin();
   compterEcoute();
   if (!$('lecteur').hidden) afficherReste();
   if (Date.now() - dernierEnregistrement > 5000) garderPosition();

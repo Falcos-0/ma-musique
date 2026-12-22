@@ -139,8 +139,16 @@ def youtube(lien, telecharger=True, **options):
         return outil.extract_info(lien, download=telecharger)
 
 
-def videos(lien):
-    """Les liens à télécharger : une vidéo, ou celles d'une playlist (50 au plus)."""
+def videos(liens):
+    """Les vidéos à télécharger, chacune une fois, pour un ou plusieurs liens séparés par des espaces."""
+    trouvees = [video for lien in liens.split() for video in videos_du_lien(lien)]
+    if not trouvees:
+        raise Souci('Ce n’est pas un lien YouTube.')
+    return list(dict.fromkeys(trouvees))
+
+
+def videos_du_lien(lien):
+    """Une vidéo, ou celles d'une playlist (50 au plus)."""
     adresse = urlparse(lien)
     if adresse.scheme != 'https' or (adresse.hostname or '') not in SITES:
         raise Souci('Ce n’est pas un lien YouTube.')

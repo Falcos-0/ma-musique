@@ -40,10 +40,18 @@ async function lireEtiquettes(fichier) {
     return trouves;
   };
 
-  const udta = blocs(0, moov.byteLength).udta;
+  const racine = blocs(0, moov.byteLength);
+  const infos = {};
+  if (racine.mvhd) {
+    const d = racine.mvhd.debut;
+    const longue = vue.getUint8(d) === 1;   // heures sur 64 bits
+    const duree = longue ? Number(vue.getBigUint64(d + 24)) / vue.getUint32(d + 20) : vue.getUint32(d + 16) / vue.getUint32(d + 12);
+    if (duree > 0 && Number.isFinite(duree)) infos.duree = Math.round(duree);
+  }
+  const udta = racine.udta;
   const meta = udta && blocs(udta.debut, udta.fin).meta;
   const ilst = meta && blocs(meta.debut + 4, meta.fin).ilst;   // « meta » a 4 octets de plus
-  if (!ilst) return {};
+  if (!ilst) return infos;
   const champs = blocs(ilst.debut, ilst.fin);
   const donnee = (nom) => champs[nom] && blocs(champs[nom].debut, champs[nom].fin).data;
   const texte = (nom) => {
@@ -51,7 +59,6 @@ async function lireEtiquettes(fichier) {
     return d ? new TextDecoder().decode(moov.slice(d.debut + 8, d.fin)).trim() : '';
   };
 
-  const infos = {};
   const artiste = texte('©ART').replace(/\s*-\s*Topic$/i, '').replace(/\s*(VEVO|OFFICIEL|OFFICIAL)$/i, '');
   if (artiste) infos.artiste = artiste;
   if (texte('©alb')) infos.album = texte('©alb');
@@ -87,4 +94,15 @@ async function recadrer(image) {
   dessin.drawImage(source, (l - cote) / 2, (h - cote) / 2, cote, cote, 0, 0, toile.width, toile.width);
   source.close();
   return new Promise((resoudre) => toile.toBlob(resoudre, 'image/jpeg', 0.88));
+}
+
+// Petite copie d'une pochette pour les listes : afficher cent grandes images en petit sature la mémoire.
+async function miniature(image) {
+  const source = await createImageBitmap(image);
+  const cote = Math.min(source.width, source.height);
+  const toile = document.createElement('canvas');
+  toile.width = toile.height = Math.min(168, cote);
+  toile.getContext('2d').drawImage(source, (source.width - cote) / 2, (source.height - cote) / 2, cote, cote, 0, 0, toile.width, toile.width);
+  source.close();
+  return new Promise((resoudre) => toile.toBlob(resoudre, 'image/jpeg', 0.85));
 }

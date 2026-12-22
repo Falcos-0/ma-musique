@@ -69,11 +69,25 @@ async function recevoirMusiques() {
   const nouveaux = audios.filter((f) => !recus.has(f.sha)).length;
   let n = 0;
   let lectureSeule = false;
+  // Trois téléchargements d'avance ; le rangement reste dans l'ordre, un morceau à la fois.
+  const avance = new Map();
+  const telecharger = (f) => {
+    if (!avance.has(f.sha)) {
+      const p = demander(f.url, 'application/vnd.github.raw+json').then((r) => r.arrayBuffer());
+      p.catch(() => {});   // l'erreur est traitée quand vient le tour du morceau
+      avance.set(f.sha, p);
+    }
+    return avance.get(f.sha);
+  };
+  const aRecevoir = audios.filter((f) => !recus.has(f.sha));
   for (const f of audios) {
     const annexe = fichiers.find((x) => x.name === `${f.name}.json`);
     if (!recus.has(f.sha)) {
       dire(`Réception ${n + 1} sur ${nouveaux}…`);
-      const octets = await (await demander(f.url, 'application/vnd.github.raw+json')).arrayBuffer();
+      const rang = aRecevoir.indexOf(f);
+      aRecevoir.slice(rang, rang + 3).forEach(telecharger);
+      const octets = await telecharger(f);
+      avance.delete(f.sha);
       const morceau = {
         nom: f.name.replace(/\.[^.]+$/, ''),
         blob: new Blob([octets], { type: TYPES[extension(f)] }),
@@ -159,10 +173,11 @@ function verifierArrivees() {
 // GitHub attend le contenu en base64, accents compris.
 const enBase64 = (texte) => btoa(String.fromCharCode(...new TextEncoder().encode(texte)));
 
-function lienYouTube(texte) {
-  // Le bouton « Partager » colle parfois le titre avec le lien.
-  const trouve = texte.match(/https:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/\S+/);
-  return trouve ? trouve[0] : null;
+// Tous les liens du texte, chacun une fois. « Partager » colle parfois le titre avec le lien,
+// et deux liens collés à la suite n'ont parfois aucun espace entre eux.
+function liensYouTube(texte) {
+  const trouves = texte.replace(/https:/g, ' https:').match(/https:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/[^\s,;]+/g);
+  return [...new Set(trouves || [])];
 }
 
 let destination = '';   // nom de la playlist où ranger la prochaine musique
@@ -203,7 +218,8 @@ const ouvrirAShell = (argument) => {
 };
 
 async function envoyerDemande() {
-  const lien = lienYouTube($('lien').value);
+  const liens = liensYouTube($('lien').value);
+  const lien = liens.join(' ');
   if (!lien) return dire('Colle d’abord un lien YouTube');
   const playlist = destination;
   if (prefs.moyen === 'telephone') {
@@ -215,14 +231,19 @@ async function envoyerDemande() {
   }
   $('envoyer').disabled = true;
   try {
-    await demander(adresse('demandes', `${Date.now()}.json`), undefined, {
-      method: 'PUT',
-      body: JSON.stringify({ message: 'demande', content: enBase64(JSON.stringify({ lien, playlist })) })
-    });
-    $('lien').value = '';
+    const heure = Date.now();
+    for (const [i, l] of liens.entries()) {
+      await demander(adresse('demandes', `${heure + i}.json`), undefined, {
+        method: 'PUT',
+        body: JSON.stringify({ message: 'demande', content: enBase64(JSON.stringify({ lien: l, playlist })) })
+      });
+      // Un lien envoyé quitte le champ : en cas de coupure, on ne renvoie que le reste.
+      $('lien').value = liens.slice(i + 1).join(' ');
+    }
     noter(`demande envoyée : ${lien}`);
     await recevoir({ discret: true });
-    dire('C’est parti ! La musique arrive dès que ton PC l’a préparée.');
+    dire(liens.length > 1 ? `C’est parti pour ${liens.length} liens ! Les musiques arrivent dès que ton PC les a préparées.`
+      : 'C’est parti ! La musique arrive dès que ton PC l’a préparée.');
   } catch (erreur) {
     dire([401, 403, 404].includes(erreur.statut)
       ? 'Envoi refusé : ta clé doit avoir le droit « Contents : Read and write ».'
@@ -242,7 +263,8 @@ $('envoyer').onclick = envoyerDemande;
 $('coller').onclick = async () => {
   try {
     const texte = await navigator.clipboard.readText();
-    $('lien').value = lienYouTube(texte) || texte;
+    // Coller un lien après l'autre les ajoute.
+    $('lien').value = [...new Set([...liensYouTube($('lien').value), ...liensYouTube(texte)])].join(' ') || texte;
   } catch {
     $('lien').focus();   // refusé : on colle à la main
   }
