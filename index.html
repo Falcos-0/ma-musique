@@ -179,10 +179,12 @@
           <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle un ou plusieurs liens" aria-label="Lien YouTube">
           <button id="coller" class="texte">Coller</button>
         </div>
+        <p class="aide" id="lien-aide" role="status" hidden></p>
         <button id="destination" class="rangee" data-ic="playlists"><span>Ranger dans</span><span class="valeur" id="destination-nom">Aucune playlist</span></button>
         <button id="moyen" class="rangee" data-ic="actualiser"><span>Télécharger avec</span><span class="valeur" id="moyen-nom">Mon PC</span></button>
         <button id="envoyer" class="bouton principal large">Ajouter cette musique</button>
         <p class="aide" id="aide-telephone" hidden>a-Shell s'ouvre et travaille. Garde-le à l'écran jusqu'à « C'EST BON », puis reviens ici : le son arrive tout seul.</p>
+        <button class="rangee" data-ic="ensuite" data-aller="raccourci"><span>Ajouter sans quitter YouTube<small>Avec un raccourci iPhone, à créer une seule fois</small></span><svg class="ic" aria-hidden="true"><use href="#i-droite"/></svg></button>
       </div>
       <div id="en-attente" hidden>
         <h2>En préparation sur ton PC</h2>
@@ -196,6 +198,28 @@
           <input id="fichiers" class="cache" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac">
         </label>
       </div>
+    </section>
+
+    <!-- Raccourci iPhone : de YouTube à a-Shell -->
+    <section class="page" id="page-raccourci" hidden>
+      <header class="entete fine"><button class="retour" data-ic="gauche" data-aller="ajouter">Ajouter</button></header>
+      <h1 class="seul">Depuis YouTube</h1>
+      <p class="aide">Une fois le raccourci créé : dans YouTube, touche Partager, Plus, puis « Ma Musique ». a-Shell te demande la playlist et télécharge.</p>
+      <h2>À faire une seule fois</h2>
+      <div class="carte">
+        <ol class="etapes">
+          <li>Dans cette appli, touche Réglages, puis <b>Mettre à jour a-Shell</b>.</li>
+          <li>Copie ce texte :
+            <span class="code" id="raccourci-texte">ashell:python%20~/Documents/ma_musique.py%20partage%20</span>
+            <button id="raccourci-copier" class="bouton large" data-ic="lien">Copier le texte</button></li>
+          <li>Ouvre l'appli <b>Raccourcis</b> de l'iPhone et touche <b>+</b>.</li>
+          <li>Cherche l'action <b>Ouvrir les URL</b> et ajoute-la.</li>
+          <li>Touche <b>URL</b> et colle le texte. Juste après, sans espace, choisis <b>Entrée du raccourci</b> au-dessus du clavier.</li>
+          <li>Touche <b>ⓘ</b> en bas, puis active <b>Afficher dans la feuille de partage</b>.</li>
+          <li>Renomme-le <b>Ma Musique</b> et touche OK.</li>
+        </ol>
+      </div>
+      <p class="aide">La première fois, l'iPhone demande si le raccourci peut ouvrir a-Shell : accepte.</p>
     </section>
 
     <!-- Réglages -->
@@ -241,15 +265,23 @@
       <h2>Mes musiques</h2>
       <div class="groupe">
         <div class="rangee"><span>Place utilisée<small id="place-detail"></small></span><span class="valeur" id="place"></span></div>
+        <button class="rangee" data-ic="crayon" id="titres-ouvrir"><span>Nettoyer les titres<small>Enlève « Clip officiel », « FREE DOWNLOAD »…</small></span></button>
         <button class="rangee" data-ic="loupe" id="doublons-ouvrir"><span>Chercher les doublons</span></button>
       </div>
 
       <h2>Sauvegarde</h2>
-      <div class="groupe">
-        <button class="rangee" data-ic="sauver" id="sauvegarder"><span>Enregistrer une sauvegarde<small>Playlists, favoris et titres modifiés</small></span></button>
-        <label class="rangee" data-ic="restaurer"><span>Restaurer une sauvegarde</span><input id="restaurer" class="cache" type="file" accept=".json,application/json"></label>
+      <div class="groupe" id="manquantes" hidden>
+        <div class="rangee"><span><span id="manquantes-texte"></span><small id="manquantes-detail"></small></span></div>
+        <button class="rangee" data-ic="actualiser" id="retelecharger"><span>Les retélécharger<small></small></span></button>
+        <button class="rangee" data-ic="croix" id="manquantes-oublier"><span>Ne plus les attendre</span></button>
       </div>
-      <p class="aide">Facultatif. Les musiques et les photos choisies n'y sont pas. Pour garder aussi les musiques : onglet Musiques, coche en haut, Tout, puis Copier.</p>
+      <div class="groupe">
+        <label class="rangee"><span>Sauvegarde automatique<small id="auto-etat"></small></span><input id="auto" type="checkbox" class="bascule" role="switch"></label>
+        <button class="rangee" data-ic="horloge" id="reprendre"><span>Reprendre une sauvegarde<small>Les 5 derniers jours sont gardés</small></span></button>
+        <button class="rangee" data-ic="sauver" id="sauvegarder"><span>Enregistrer dans un fichier</span></button>
+        <label class="rangee" data-ic="restaurer"><span>Restaurer un fichier</span><input id="restaurer" class="cache" type="file" accept=".json,application/json"></label>
+      </div>
+      <p class="aide">Playlists, favoris, écoutes, titres et liens YouTube, dans ton dépôt GitHub privé. Les musiques n'y sont pas : elles se retéléchargent avec leur lien. Pour les copier : onglet Musiques, coche en haut, Tout, puis Copier.</p>
 
       <h2>En cas de problème</h2>
       <details class="groupe">
@@ -260,7 +292,7 @@
         </div>
         <pre id="journal"></pre>
       </details>
-      <p class="aide centre" id="version">Version 10</p>
+      <p class="aide centre" id="version">Version 11</p>
     </section>
 
     <!-- Statistiques -->
@@ -406,6 +438,7 @@
       <label>Titre<input id="edit-titre" type="text" autocomplete="off"></label>
       <label>Artiste<input id="edit-artistes" type="text" autocomplete="off" placeholder="Plusieurs ? Sépare-les par des virgules"></label>
       <label>Album<input id="edit-album" type="text" autocomplete="off"></label>
+      <p class="aide" id="edit-origine"></p>
       <button class="bouton principal large" value="ok">Enregistrer</button>
       <button class="bouton large" value="non">Annuler</button>
     </form>
@@ -431,6 +464,16 @@
     <button class="bouton large" data-fermer>Fermer</button>
   </dialog>
 
+  <dialog id="titres">
+    <p class="gras" tabindex="-1" autofocus>Nettoyer les titres</p>
+    <p class="aide" id="titres-aide"></p>
+    <div id="titres-liste"></div>
+    <div class="pied">
+      <button id="titres-garder" class="bouton principal large"></button>
+      <button class="bouton large" data-fermer>Fermer</button>
+    </div>
+  </dialog>
+
   <dialog id="confirmation">
     <p class="gras" id="confirmation-titre"></p>
     <p class="aide" id="confirmation-texte"></p>
@@ -445,6 +488,8 @@
   <script src="ajout.js"></script>
   <script src="finitions.js"></script>
   <script src="outils.js"></script>
+  <script src="noms.js"></script>
+  <script src="sauvegarde.js"></script>
   <script src="bibliotheque.js"></script>
 </body>
 </html>

@@ -225,7 +225,12 @@ async function reunir(groupe) {
   await changerInfos(garde, {
     favori: groupe.some((p) => p.favori),
     ecoutes: groupe.reduce((n, p) => n + p.ecoutes, 0),
-    derniere: Math.max(...groupe.map((p) => p.infos.derniere || 0))
+    derniere: Math.max(...groupe.map((p) => p.infos.derniere || 0)),
+    lien: garde.infos.lien || groupe.find((p) => p.infos.lien)?.infos.lien,
+    mois: groupe.reduce((total, p) => {
+      for (const [mois, n] of Object.entries(p.infos.mois || {})) total[mois] = (total[mois] || 0) + n;
+      return total;
+    }, {})
   });
   for (const piste of autres) await effacerPiste(piste);
   return autres.length;

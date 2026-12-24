@@ -44,64 +44,165 @@ function tirage(texte) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-function mixDuJour(liste, jour = new Date().toDateString(), taille = TAILLE_MIX) {
-  return liste.map((p) => [tirage(`${jour}|${p.id}`), p])
-    .sort((a, b) => a[0] - b[0])
-    .slice(0, taille)
-    .map(([, p]) => p);
+const tirerAuSort = (liste, jour) => liste.map((p) => [tirage(`${jour}|${p.id}`), p])
+  .sort((a, b) => a[0] - b[0])
+  .map(([, p]) => p);
+
+// 8 morceaux que tu aimes (favoris ou souvent écoutés), 6 oubliés, et le reste au hasard.
+function mixDuJour(liste, jour = jourLocal(), taille = TAILLE_MIX) {
+  const melange = tirerAuSort(liste, jour);
+  const choisis = new Set();
+  const prendre = (combien, garder) => {
+    for (const p of melange) {
+      if (combien <= 0) return;
+      if (!choisis.has(p) && garder(p)) { choisis.add(p); combien--; }
+    }
+  };
+  const moyenne = liste.reduce((n, p) => n + (p.ecoutes || 0), 0) / (liste.length || 1);
+  const ilYa3Semaines = Date.now() - 21 * 86400000;
+  prendre(Math.round(taille * .4), (p) => p.favori || p.ecoutes > Math.max(2, moyenne));
+  prendre(Math.round(taille * .3), (p) => (p.infos?.derniere || 0) < ilYa3Semaines);
+  prendre(taille - choisis.size, () => true);
+  // Remélangés, sans deux fois de suite le même artiste quand c'est possible.
+  const reste = tirerAuSort([...choisis], `${jour} ordre`);
+  const ordreDuMix = [];
+  const artiste = (p) => sansAccents((p?.artistes || '').split(',')[0]);
+  while (reste.length) {
+    const avant = artiste(ordreDuMix.at(-1));
+    const i = Math.max(0, reste.findIndex((p) => !avant || artiste(p) !== avant));
+    ordreDuMix.push(...reste.splice(i, 1));
+  }
+  return ordreDuMix;
+}
+
+// Choisi une fois par jour et gardé : il ne change pas pendant qu'on l'écoute.
+function mixGarde() {
+  const jour = jourLocal();
+  const garde = JSON.parse(localStorage.getItem('mix') || 'null');
+  const liste = garde?.jour === jour ? garde.ids.map(trouver).filter(Boolean) : [];
+  if (!pistes.length || (liste.length && liste.length >= Math.min(TAILLE_MIX, pistes.length))) return liste;
+  // Nouveau jour, ou morceaux supprimés et bibliothèque agrandie depuis : on complète.
+  const neuf = [...liste, ...mixDuJour(pistes.filter((p) => !liste.includes(p)), jour, TAILLE_MIX - liste.length)];
+  localStorage.setItem('mix', JSON.stringify({ jour, ids: neuf.map((p) => p.id) }));
+  return neuf;
 }
 
 /* ---------- Statistiques ---------- */
 
-function statistiques() {
+// Période affichée : '' (depuis le début), « 2026 » ou « 2026-12 ».
+let periode = '';
+
+const ecoutesDe = (piste, p) => (p ? Object.entries(piste.infos.mois || {}).reduce((n, [mois, e]) => n + (mois.startsWith(p) ? e : 0), 0) : piste.ecoutes);
+const nomDuMois = (mois, options = { month: 'long', year: 'numeric' }) => {
+  const nom = new Date(`${mois}-15T12:00`).toLocaleDateString('fr-FR', options);
+  return nom[0].toUpperCase() + nom.slice(1);
+};
+
+function statistiques(p = '') {
+  const ecoutees = pistes.map((piste) => ({ piste, n: ecoutesDe(piste, p) })).filter((e) => e.n);
   const artistes = new Map();
-  pistes.filter((p) => p.ecoutes).forEach((p) => artistesDe(p).forEach((a) => {
+  ecoutees.forEach(({ piste, n }) => artistesDe(piste).forEach((a) => {
     const cle = sansAccents(a);
     const total = artistes.get(cle) || { nom: a, ecoutes: 0 };
-    total.ecoutes += p.ecoutes;
+    total.ecoutes += n;
     artistes.set(cle, total);
   }));
   return {
-    total: pistes.reduce((n, p) => n + p.ecoutes, 0),
-    temps: pistes.reduce((n, p) => n + p.ecoutes * p.duree, 0),
-    morceaux: pistesDe('top').slice(0, 10),
+    total: ecoutees.reduce((n, e) => n + e.n, 0),
+    temps: ecoutees.reduce((n, e) => n + e.n * e.piste.duree, 0),
+    morceaux: ecoutees.sort((a, b) => b.n - a.n || comparer(a.piste.nom, b.piste.nom)).slice(0, 10).map((e) => e.piste),
     artistes: [...artistes.values()].sort((a, b) => b.ecoutes - a.ecoutes || comparer(a.nom, b.nom)).slice(0, 5)
   };
 }
 
+// Les mois où il y a eu des écoutes, du plus ancien au plus récent.
+const moisEcoutes = () => [...new Set(pistes.flatMap((p) => Object.keys(p.infos.mois || {})))].sort();
+
+function barres(lignes) {
+  const liste = element('ul', 'barres');
+  const maximum = Math.max(...lignes.map((l) => l.n));
+  lignes.forEach(({ nom, n }) => {
+    const ligne = element('li');
+    const legende = element('div', 'legende');
+    legende.append(element('span', '', nom), element('span', '', String(n)));
+    const barre = element('div', 'barre');
+    barre.style.width = `${(n / maximum) * 100}%`;
+    ligne.append(legende, barre);
+    liste.append(ligne);
+  });
+  return liste;
+}
+
+// Passe au mois ou à l'année d'avant ou d'après.
+function decalerPeriode(sens) {
+  const [annee, mois] = periode.split('-').map(Number);
+  if (!mois) return String(annee + sens);
+  const total = annee * 12 + mois - 1 + sens;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+function choixDePeriode() {
+  const ceMois = jourLocal().slice(0, 7);
+  const segments = element('div', 'segments');
+  segments.id = 'periodes';
+  segments.setAttribute('role', 'group');
+  segments.setAttribute('aria-label', 'Période');
+  for (const [texte, longueur] of [['Mois', 7], ['Année', 4], ['Tout', 0]]) {
+    const b = element('button', '', texte);
+    b.setAttribute('aria-pressed', String(periode.length === longueur));
+    b.onclick = () => { periode = ceMois.slice(0, longueur); dessinerStats(); };
+    segments.append(b);
+  }
+  if (!periode) return [segments];
+  const premier = (moisEcoutes()[0] || ceMois).slice(0, periode.length);
+  const fleches = element('div', 'fleches');
+  const fleche = (ic, texte, sens, bloquee) => {
+    const b = boutonIcone(ic, texte);
+    b.disabled = bloquee;
+    b.onclick = () => { periode = decalerPeriode(sens); dessinerStats(); };
+    return b;
+  };
+  fleches.append(
+    fleche('gauche', 'Avant', -1, periode <= premier),
+    element('b', '', periode.length === 7 ? nomDuMois(periode) : periode),
+    fleche('droite', 'Après', 1, periode >= ceMois.slice(0, periode.length))
+  );
+  return [segments, fleches];
+}
+
 function dessinerStats() {
   const zone = $('stats');
-  const s = statistiques();
+  const s = statistiques(periode);
   const chiffre = (n, texte) => {
     const bloc = element('div', '', texte);
     bloc.prepend(element('b', '', String(n)));
     return bloc;
   };
   const chiffres = element('div', 'chiffres');
-  chiffres.append(chiffre(s.total, s.total > 1 ? 'écoutes' : 'écoute'), chiffre(pistes.length, pistes.length > 1 ? 'musiques' : 'musique'));
+  chiffres.append(chiffre(s.total, s.total > 1 ? 'écoutes' : 'écoute'));
+  if (!periode) chiffres.append(chiffre(pistes.length, pistes.length > 1 ? 'musiques' : 'musique'));
   if (s.temps) chiffres.append(chiffre(texteDuree(s.temps), 'de musique'));
-  zone.replaceChildren(chiffres);
+  zone.replaceChildren(...choixDePeriode(), chiffres);
   if (!s.total) {
-    zone.append(element('p', 'vide', 'Écoute quelques musiques pour voir tes préférées ici.'));
-    return;
+    zone.append(element('p', 'vide', periode ? 'Aucune écoute comptée sur cette période.' : 'Écoute quelques musiques pour voir tes préférées ici.'));
   }
-  if (s.artistes.length) {
-    const barres = element('ul', 'barres');
-    s.artistes.forEach((a) => {
-      const ligne = element('li');
-      const legende = element('div', 'legende');
-      legende.append(element('span', '', a.nom), element('span', '', String(a.ecoutes)));
-      const barre = element('div', 'barre');
-      barre.style.width = `${(a.ecoutes / s.artistes[0].ecoutes) * 100}%`;
-      ligne.append(legende, barre);
-      barres.append(ligne);
-    });
-    zone.append(element('h2', '', 'Tes artistes préférés'), barres);
+  if (s.artistes.length) zone.append(element('h2', '', 'Tes artistes préférés'), barres(s.artistes.map((a) => ({ nom: a.nom, n: a.ecoutes }))));
+  if (s.total) {
+    const liste = element('ul', 'morceaux');
+    liste.append(...s.morceaux.map((p) => {
+      const ligne = ligneMorceau(p, 'top');
+      ligne.dataset.vue = 'stats';
+      ligne.querySelector('.infos').textContent = infosDe(p, 'stats');
+      return ligne;
+    }));
+    zone.append(element('h2', '', 'Tes morceaux préférés'), liste);
   }
-  const liste = element('ul', 'morceaux');
-  liste.append(...s.morceaux.map((p) => ligneMorceau(p, 'top')));
-  zone.append(element('h2', '', 'Tes morceaux préférés'), liste,
-    element('p', 'aide centre', 'Une écoute compte après 30 secondes.'));
+  if (periode.length === 4 && s.total) {
+    const mois = moisEcoutes().filter((m) => m.startsWith(periode));
+    zone.append(element('h2', '', 'Mois par mois'),
+      barres(mois.map((m) => ({ nom: nomDuMois(m, { month: 'long' }), n: pistes.reduce((n, p) => n + ecoutesDe(p, m), 0) }))));
+  }
+  zone.append(element('p', 'aide centre', `Une écoute compte après 30 secondes.${periode ? ' Les mois sont comptés depuis la version 11.' : ''}`));
 }
 
 /* ---------- Mode voiture ---------- */

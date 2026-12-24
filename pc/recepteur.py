@@ -29,7 +29,10 @@ SITES = {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
 TAILLE_MAX = 95 * 1024 * 1024   # GitHub refuse les fichiers de plus de 100 Mo
 
 PYTHON = str(Path(sys.executable).with_name('python.exe')) if os.name == 'nt' else sys.executable
-ENVIRONNEMENT = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never', PYTHONUTF8='1')
+# Une connexion figée (PC sorti de veille, wifi coupé) est abandonnée au bout d'une minute sans rien recevoir.
+ENVIRONNEMENT = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never', PYTHONUTF8='1',
+                     GIT_HTTP_LOW_SPEED_LIMIT='100', GIT_HTTP_LOW_SPEED_TIME='60')
+DELAI_GIT = int(os.environ.get('MM_DELAI_GIT', 300))
 
 
 def noter(texte):
@@ -42,9 +45,19 @@ def noter(texte):
 
 
 def lancer(commande, delai=1800, verifier=True):
-    resultat = subprocess.run(
-        commande, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=delai,
-        stdin=subprocess.DEVNULL, env=ENVIRONNEMENT, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    invisible = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    programme = subprocess.Popen(
+        commande, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True,
+        encoding='utf-8', errors='replace', env=ENVIRONNEMENT, creationflags=invisible)
+    try:
+        sortie, erreurs = programme.communicate(timeout=delai)
+    except subprocess.TimeoutExpired:
+        # git lance d'autres programmes : il faut les arrêter aussi, sinon on attendrait leur réponse.
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(programme.pid)], capture_output=True, creationflags=invisible)
+        programme.kill()
+        raise RuntimeError(f'{Path(commande[0]).stem} ne répond pas, nouvel essai dans une minute')
+    resultat = subprocess.CompletedProcess(commande, programme.returncode, sortie, erreurs)
     if verifier and resultat.returncode:
         erreur = (resultat.stderr or resultat.stdout).strip().splitlines()
         raise RuntimeError(erreur[-1] if erreur else f'code {resultat.returncode}')
@@ -62,7 +75,7 @@ def synchroniser():
         git('config', 'user.name', 'Ma Musique (PC)')
         git('config', 'user.email', 'pc@ma-musique.invalid')
         git('config', 'core.autocrlf', 'false')
-    git('fetch', '--prune', 'origin')
+    git('fetch', '--prune', 'origin', delai=DELAI_GIT)
     git('checkout', '-q', '-f', '-B', 'main', 'origin/main')
     git('reset', '-q', '--hard', 'origin/main')
     git('clean', '-qfd')
@@ -114,21 +127,26 @@ def verifier_lien(lien):
 
 
 def telecharger(lien, dossier):
+    """Télécharge une vidéo ou une playlist : [(fichier, titre, identifiant YouTube)]."""
     adresse = verifier_lien(lien)
+    # Les titres passent par un fichier : dans le nom, Windows et yt-dlp les raccourcissent.
+    titres = dossier / 'titres.txt'
     liste = adresse.path == '/playlist'
     commande = [
         PYTHON, '-m', 'yt_dlp', '--ignore-config', '--js-runtimes', 'node',
         '-f', 'bestaudio[ext=m4a]/bestaudio', '-x', '--audio-format', 'm4a',
         '--embed-metadata', '--embed-thumbnail', '--convert-thumbnails', 'jpg',
-        '--windows-filenames', '--trim-filenames', '120', '--match-filters', 'duration<3600',
+        '--match-filters', 'duration<3600', '--print-to-file', 'after_move:%(id)s\t%(title)s', str(titres),
         *(['--yes-playlist', '--playlist-end', '50', '--ignore-errors'] if liste else ['--no-playlist']),
-        '-o', str(dossier / '%(playlist_index|0)s¤%(title)s.%(ext)s'), '--', lien.strip()]
+        '-o', str(dossier / '%(id)s.%(ext)s'), '--', lien.strip()]
     resultat = lancer(commande, delai=3600, verifier=False)
-    fichiers = sorted(dossier.glob('*.m4a'), key=lambda f: int(f.name.split('¤')[0] or 0))
-    if not fichiers:
+    lignes = titres.read_text('utf-8').splitlines() if titres.exists() else []
+    trouves = [(dossier / f'{numero}.m4a', titre, numero) for numero, _, titre in (l.partition('\t') for l in lignes)]
+    trouves = [t for t in trouves if t[0].exists()]
+    if not trouves:
         erreurs = [l for l in resultat.stderr.splitlines() if l.startswith('ERROR')]
         raise RuntimeError(re.sub(r'^ERROR: (\[[^\]]+\] [\w-]+: )?', '', erreurs[-1])[:200] if erreurs else 'rien à télécharger (vidéo de plus d’une heure ?)')
-    return fichiers
+    return trouves
 
 
 def traiter(demande):
@@ -140,26 +158,27 @@ def traiter(demande):
         with tempfile.TemporaryDirectory() as temporaire:
             temporaire = Path(temporaire)
             prets = []
-            for source in telecharger(lien, temporaire):
-                nom = propre(source.stem.split('¤', 1)[1])
+            for source, titre, numero in telecharger(lien, temporaire):
+                nom = propre(titre)
                 cible = temporaire / f'pret-{len(prets)}.m4a'
                 meme_volume(source, cible, nom)
                 if cible.stat().st_size > TAILLE_MAX:
                     noter(f'trop gros, ignoré : {nom}')
                     continue
-                prets.append((nom, cible))
+                prets.append((nom, cible, numero))
             if not prets:
                 raise RuntimeError('fichier trop gros pour GitHub')
             synchroniser()
             if not demande.exists():
                 return   # annulée pendant le téléchargement
-            for nom, cible in prets:
+            for nom, cible, numero in prets:
                 chemin = libre(nom)
                 shutil.copy(cible, chemin)
                 COPIES.mkdir(parents=True, exist_ok=True)
                 shutil.copy(cible, COPIES / chemin.name)
-                if playlist:
-                    Path(f'{chemin}.json').write_text(json.dumps({'playlist': playlist}, ensure_ascii=False), 'utf-8')
+                # L'appli garde le lien : elle reconnaît un son déjà là et peut le retélécharger.
+                Path(f'{chemin}.json').write_text(
+                    json.dumps({'playlist': playlist, 'lien': numero}, ensure_ascii=False), 'utf-8')
                 noter(f'prêt : {chemin.stem}')
         demande.unlink()
         envoyer('Musiques prêtes')

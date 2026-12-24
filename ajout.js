@@ -68,6 +68,7 @@ async function recevoirMusiques() {
   const audios = fichiers.filter((f) => TYPES[extension(f)]);
   const nouveaux = audios.filter((f) => !recus.has(f.sha)).length;
   let n = 0;
+  let doubles = 0;
   let lectureSeule = false;
   // Trois téléchargements d'avance ; le rangement reste dans l'ordre, un morceau à la fois.
   const avance = new Map();
@@ -86,20 +87,29 @@ async function recevoirMusiques() {
       dire(`Réception ${n + 1} sur ${nouveaux}…`);
       const rang = aRecevoir.indexOf(f);
       aRecevoir.slice(rang, rang + 3).forEach(telecharger);
-      const octets = await telecharger(f);
+      const { playlist, lien: video } = annexe ? await lireJson(annexe) : {};
+      const lien = /^[\w-]{11}$/.test(video || '') ? video : '';
+      // La même vidéo est déjà là : inutile d'en garder deux copies.
+      const deja = lien && pistes.find((p) => p.infos.lien === lien);
+      const octets = !deja && await telecharger(f);
       avance.delete(f.sha);
-      const morceau = {
+      const morceau = !deja && {
         nom: f.name.replace(/\.[^.]+$/, ''),
         blob: new Blob([octets], { type: TYPES[extension(f)] }),
         ajoute: Date.now()
       };
-      const playlist = annexe && (await lireJson(annexe)).playlist;
-      morceau.id = await transaction('readwrite', (s) => s.add(morceau));
+      if (morceau) morceau.id = await transaction('readwrite', (s) => s.add(morceau));
       recus.add(f.sha);
       garderRecus();
-      ajouter(morceau);
-      if (playlist) await ajouterALaPlaylist(playlist, morceau.id);
-      n++;
+      const piste = deja || ajouter(morceau);
+      if (deja) doubles++;
+      else {
+        n++;
+        if (lien) await changerInfos(piste, { lien });
+        await reprendreArrivee(piste);
+        preparation = preparation.then(() => nettoyerArrivee(piste)).catch(() => {});
+      }
+      if (playlist) await ajouterALaPlaylist(playlist, piste.id);
     }
     // Le morceau est sur le téléphone : il n'a plus rien à faire sur GitHub.
     if (await effacer('musiques', f)) {
@@ -108,7 +118,7 @@ async function recevoirMusiques() {
       if (annexe) await effacer('musiques', annexe);
     } else lectureSeule = true;
   }
-  return { n, lectureSeule };
+  return { n, doubles, lectureSeule };
 }
 
 async function recevoirErreurs() {
@@ -122,15 +132,22 @@ async function recevoirErreurs() {
   return messages;
 }
 
+const APERCU_ATTENTE = 6;
+const liensLus = new Map();   // demandes déjà lues : on ne les relit pas toutes les 20 secondes
+
 async function afficherAttente() {
   const demandes = await lister('demandes');
-  const liens = [];
-  for (const f of demandes) liens.push((await lireJson(f)).lien);
-  const liste = $('attente');
-  liste.textContent = '';
-  liens.forEach((lien) => liste.append(element('li', '', lien)));
-  $('en-attente').hidden = !liens.length;
-  return liens.length;
+  const lignes = [];
+  for (const f of demandes.slice(0, APERCU_ATTENTE)) {
+    if (!liensLus.has(f.sha)) liensLus.set(f.sha, (await lireJson(f)).lien);
+    const lien = liensLus.get(f.sha);
+    await lireTitreYouTube(videoDe(lien));
+    lignes.push(titresYouTube.get(videoDe(lien))?.titre || lien);
+  }
+  if (demandes.length > APERCU_ATTENTE) lignes.push(`et ${pluriel(demandes.length - APERCU_ATTENTE, 'autre')}`);
+  $('attente').replaceChildren(...lignes.map((texte) => element('li', '', texte)));
+  $('en-attente').hidden = !lignes.length;
+  return demandes.length;
 }
 
 // « discret » : vérification automatique, qui n'écrit un message que s'il y a du nouveau.
@@ -139,11 +156,12 @@ async function recevoir({ discret = false } = {}) {
   reception = true;
   clearTimeout(prochaine);
   try {
-    const { n, lectureSeule } = await recevoirMusiques();
+    const { n, doubles, lectureSeule } = await recevoirMusiques();
     const ratees = await recevoirErreurs();
     const enAttente = await afficherAttente();
     const messages = [];
     if (n) messages.push(n > 1 ? `${n} nouvelles musiques reçues !` : 'Nouvelle musique reçue !');
+    if (doubles) messages.push(doubles > 1 ? `${doubles} étaient déjà là.` : 'Ce son était déjà là.');
     if (ratees.length) messages.push(`Raté : ${ratees.join(' ; ')}`);
     if (lectureSeule) messages.push('Ta clé ne permet que de lire : donne-lui le droit « Contents : Read and write ».');
     if (messages.length) dire(messages.join(' '));
@@ -217,17 +235,33 @@ const ouvrirAShell = (argument) => {
   location.href = `ashell:${encodeURIComponent(`python ~/Documents/ma_musique.py ${argument}`)}`;
 };
 
+// Un seul mot codé : ni espace ni guillemet, donc rien que a-Shell puisse mal comprendre.
+const codePourAShell = (lien, playlist) =>
+  enBase64(JSON.stringify({ lien, playlist })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function viderLien() {
+  $('lien').value = '';
+  $('lien-aide').hidden = true;
+}
+
 async function envoyerDemande() {
-  const liens = liensYouTube($('lien').value);
+  let liens = liensYouTube($('lien').value);
+  if (!liens.length) return dire('Colle d’abord un lien YouTube');
+  // Avec le téléphone, on n'attend rien : iOS n'ouvre a-Shell que juste après le toucher.
+  if (prefs.moyen !== 'telephone') await examen;
+  const connus = liens.map((l) => ({ lien: l, ...dejaLa(l) })).filter((c) => c.piste);
+  if (connus.length) {
+    const restants = await ecarterDejaLa(liens, connus);
+    if (!restants) return;
+    liens = restants;
+    if (!liens.length) return viderLien();
+  }
   const lien = liens.join(' ');
-  if (!lien) return dire('Colle d’abord un lien YouTube');
   const playlist = destination;
   if (prefs.moyen === 'telephone') {
-    // Un seul mot codé : ni espace ni guillemet, donc rien que a-Shell puisse mal comprendre.
-    const code = enBase64(JSON.stringify({ lien, playlist })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    $('lien').value = '';
+    viderLien();
     noter(`envoyé à a-Shell : ${lien}`);
-    return ouvrirAShell(code);
+    return ouvrirAShell(codePourAShell(lien, playlist));
   }
   $('envoyer').disabled = true;
   try {
@@ -240,6 +274,7 @@ async function envoyerDemande() {
       // Un lien envoyé quitte le champ : en cas de coupure, on ne renvoie que le reste.
       $('lien').value = liens.slice(i + 1).join(' ');
     }
+    viderLien();
     noter(`demande envoyée : ${lien}`);
     await recevoir({ discret: true });
     dire(liens.length > 1 ? `C’est parti pour ${liens.length} liens ! Les musiques arrivent dès que ton PC les a préparées.`
@@ -259,12 +294,19 @@ async function envoyerDemande() {
 $('destination').onclick = choisirDestination;
 $('moyen').onclick = choisirMoyen;
 $('mise-a-jour').onclick = () => ouvrirAShell('maj');
+$('raccourci-copier').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('raccourci-texte').textContent);
+    confirme('Texte copié');
+  } catch { dire('Copie impossible : garde le doigt appuyé sur le texte pour le copier.'); }
+};
 $('envoyer').onclick = envoyerDemande;
 $('coller').onclick = async () => {
   try {
     const texte = await navigator.clipboard.readText();
     // Coller un lien après l'autre les ajoute.
     $('lien').value = [...new Set([...liensYouTube($('lien').value), ...liensYouTube(texte)])].join(' ') || texte;
+    examinerLiens();
   } catch {
     $('lien').focus();   // refusé : on colle à la main
   }
@@ -275,7 +317,10 @@ $('relier').onclick = async () => {
   localStorage.setItem(CLE_GITHUB, saisie);
   const refus = await recevoir();
   if ([401, 403, 404].includes(refus)) localStorage.removeItem(CLE_GITHUB);
-  else $('cle').value = '';
+  else {
+    $('cle').value = '';
+    verifierSauvegarde();   // réinstallation : une sauvegarde attend peut-être
+  }
   dessiner();
 };
 $('recevoir').onclick = () => recevoir();

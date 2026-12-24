@@ -150,6 +150,8 @@ function ajouter(morceau) {
   }
   preparerPiste(piste);
   dessiner();
+  programmerSauvegarde();
+  return piste;
 }
 
 async function charger() {
@@ -157,6 +159,7 @@ async function charger() {
   const infos = await transaction('readonly', (s) => s.getAll(), 'infos');
   const parId = new Map(infos.map((i) => [i.id, i]));
   playlists = parId.get('playlists')?.liste || [];
+  attendues = parId.get('attendues') || null;
   pistes = morceaux.map((m) => versPiste(m, parId.get(m.id)));
   index = new Map(pistes.map((p) => [p.id, p]));
   chargee = true;
@@ -178,7 +181,7 @@ async function importer(fichiers) {
     };
     try {
       morceau.id = await transaction('readwrite', (s) => s.add(morceau));
-      ajouter(morceau);
+      await reprendreArrivee(ajouter(morceau));
       ajoutes++;
     } catch (erreur) {
       echecs++;
@@ -328,7 +331,10 @@ function toutLire(aleatoire, v = 'tous', avecRecherche = false) {
   lire(ordre[0]);
 }
 
+let veutJouer = false;   // l'utilisateur écoute (et n'a pas mis en pause)
+
 function demarrer() {
+  veutJouer = true;
   audio.play().catch((erreur) => noter(`lecture refusée (${erreur.name})`));
 }
 
@@ -698,12 +704,21 @@ $('copier').onclick = async () => {
 audio.onended = finDuMorceau;
 audio.onplay = () => { majBouton(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'; };
 audio.onpause = () => {
+  if (!audio.error && !audio.ended) veutJouer = false;
   majBouton();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
   if (!audio.ended) noter(`pause à ${minutes(audio.currentTime)}`);
   garderPosition();
 };
-audio.onplaying = () => { noter('le son joue'); declarerCommandes(); majPosition(); };
+audio.onplaying = () => {
+  noter('le son joue');
+  declarerCommandes();
+  majPosition();
+  reparee = null;
+  illisibles = 0;
+  const piste = trouver(courantId);
+  if (piste?.illisible) { piste.illisible = false; majLigne(piste); }
+};
 audio.onseeked = majPosition;
 audio.onloadedmetadata = () => {
   const depart = positionAReprendre ?? debutDe(trouver(courantId));
@@ -721,7 +736,40 @@ audio.ontimeupdate = () => {
   if (!$('lecteur').hidden) afficherReste();
   if (Date.now() - dernierEnregistrement > 5000) garderPosition();
 };
-audio.onerror = () => { if (audio.error) noter(`erreur audio ${audio.error.code}`); };
+
+/* Un fichier que l'iPhone n'arrive pas à lire : on réessaie une fois, puis on passe au suivant. */
+
+let reparee = null;     // morceau dont l'adresse vient d'être refaite
+let illisibles = 0;     // à la suite : on ne parcourt pas toute la liste pour rien
+
+audio.onerror = () => {
+  const piste = trouver(courantId);
+  if (!audio.error || !piste) return;
+  noter(`erreur audio ${audio.error.code} : ${piste.nom}`);
+  if (reparee !== piste.id) {
+    // Souvent, seule l'adresse du fichier est perdue (appli restée longtemps de côté).
+    reparee = piste.id;
+    const temps = positionAReprendre ?? (audio.currentTime || null);
+    URL.revokeObjectURL(piste.url);
+    piste.url = URL.createObjectURL(piste.blob);
+    audio.src = piste.url;
+    positionAReprendre = temps;
+    if (veutJouer) demarrer();
+    return;
+  }
+  piste.illisible = true;
+  majLigne(piste);
+  if (!veutJouer) return dire(`« ${piste.nom} » est illisible.`);
+  if (++illisibles >= Math.min(5, ordre.length + file.length)) {
+    veutJouer = false;
+    illisibles = 0;
+    audio.pause();
+    majBouton();
+    return dire('Plusieurs musiques de suite sont illisibles : j’arrête la lecture.');
+  }
+  dire(`« ${piste.nom} » est illisible : je passe au suivant.`);
+  suivant(true);
+};
 
 document.addEventListener('visibilitychange', () => {
   garderPosition();

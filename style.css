@@ -420,3 +420,21 @@ form input[type="text"] { display: block; width: 100%; min-height: 48px; margin-
 .chiffres:has(div:nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
 .chiffres:has(div:nth-child(3)) div { padding: 14px 12px; }
 .chiffres:has(div:nth-child(3)) b { font-size: 24px; white-space: nowrap; }
+
+/* ---------- Version 11 : titres, sauvegarde, périodes, raccourci ---------- */
+
+#lien-aide { margin: 10px 2px 0; overflow-wrap: anywhere; }
+#lien-aide.attention { color: var(--texte); font-weight: 600; }
+.carte .rangee + .bouton, .carte .aide + .rangee { margin-top: 14px; }
+#manquantes { margin-bottom: 12px; }
+#titres .coche { min-height: 72px; padding: 6px 0; align-items: center; }
+#titres .coche .nom { white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+#titres .avant { display: block; color: var(--discret); font-size: 12px; overflow-wrap: anywhere; margin-top: 2px; }
+.pied { position: sticky; bottom: calc(-1 * (env(safe-area-inset-bottom) + 16px)); margin: 0 -20px calc(-1 * (env(safe-area-inset-bottom) + 16px)); padding: 0 20px calc(env(safe-area-inset-bottom) + 16px); background: var(--carte); }
+#edit-origine { margin-top: 10px; overflow-wrap: anywhere; }
+.vide.approche { padding: 16px 4px 0; text-align: left; }
+#periodes { margin: 12px 0 0; }
+.fleches { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.fleches .rond:disabled { opacity: .25; }
+.etapes .bouton { margin-top: 10px; }
+.code { display: block; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--relief); font: 13px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }

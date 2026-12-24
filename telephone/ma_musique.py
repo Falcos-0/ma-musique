@@ -2,6 +2,7 @@
 
     python ma_musique.py cle               enregistre la clé GitHub sur ce téléphone
     python ma_musique.py LIEN [PLAYLIST]   télécharge une musique et l'envoie dans l'appli
+    python ma_musique.py partage LIEN      pareil, en demandant d'abord la playlist (raccourci iPhone)
     python ma_musique.py maj               met à jour ce programme et yt-dlp
 
 Il fait le travail du PC : télécharger (yt-dlp), mettre au même volume (ffmpeg), déposer dans
@@ -69,10 +70,10 @@ def deposer_blob(octets, cle=None):
     return github('/git/blobs', {'content': contenu, 'encoding': 'base64'}, cle=cle)['sha']
 
 
-def envoyer(nom, octets, playlist):
-    """Ajoute la musique (et sa playlist) en une seule fois, et vide l'historique quand c'est possible."""
+def envoyer(nom, octets, playlist, video):
+    """Ajoute la musique (avec sa playlist et l'identifiant de la vidéo) en une seule fois, et vide l'historique quand c'est possible."""
     audio = deposer_blob(octets)
-    annexe = playlist and deposer_blob(json.dumps({'playlist': playlist}, ensure_ascii=False).encode())
+    annexe = deposer_blob(json.dumps({'playlist': playlist, 'lien': video}, ensure_ascii=False).encode())
     for _ in range(5):
         tete = github('/git/ref/heads/main')['object']['sha']
         arbre = github(f'/git/commits/{tete}')['tree']['sha']
@@ -80,9 +81,8 @@ def envoyer(nom, octets, playlist):
         libre, n = nom, 2
         while f'musiques/{libre}.m4a' in presents:
             libre, n = f'{nom} ({n})', n + 1
-        ajouts = [{'path': f'musiques/{libre}.m4a', 'mode': '100644', 'type': 'blob', 'sha': audio}]
-        if annexe:
-            ajouts.append({'path': f'musiques/{libre}.m4a.json', 'mode': '100644', 'type': 'blob', 'sha': annexe})
+        ajouts = [{'path': f'musiques/{libre}.m4a{fin}', 'mode': '100644', 'type': 'blob', 'sha': sha}
+                  for fin, sha in (('', audio), ('.json', annexe))]
         neuf = github('/git/trees', {'base_tree': arbre, 'tree': ajouts})['sha']
         # Un commit sans parent oublie les musiques déjà reçues. On s'en abstient si le PC a du
         # travail en cours, ou si quelqu'un a écrit entre-temps.
@@ -293,8 +293,60 @@ def ajouter(lien, playlist):
     if len(octets) > TAILLE_MAX:
         raise Souci('Cette vidéo est trop longue.')
     dire('Envoi vers l’appli…')
-    envoyer(titre, octets, playlist)
+    envoyer(titre, octets, playlist, info['id'])
     dire(f'Prêt en {time.time() - debut:.0f} secondes.')
+
+
+# ---------- Partager depuis YouTube ----------
+
+def derniere_sauvegarde():
+    """Ce que l'appli a sauvegardé en dernier (playlists, musiques) ; vide s'il n'y a rien à lire."""
+    try:
+        noms = [f['name'] for f in github('/contents/sauvegarde')]
+        jours = sorted(n for n in noms if re.fullmatch(r'\d{4}-\d\d-\d\d\.json', n))
+        return json.loads(base64.b64decode(github(f'/contents/sauvegarde/{jours[-1]}')['content'])) if jours else {}
+    except urllib.error.HTTPError as erreur:
+        if erreur.code == 404:   # pas encore de sauvegarde
+            return {}
+        raise
+    except ValueError:
+        return {}
+
+
+def deja_la(lien, sauvegarde):
+    """Le nom de la musique si cette vidéo est déjà dans l'appli."""
+    video = re.search(r'(?:youtu\.be/|[?&]v=|/(?:shorts|live|embed)/)([\w-]{11})(?![\w-])', lien)
+    for morceau in sauvegarde.get('morceaux', []) if video else []:
+        if morceau.get('lien') == video[1]:
+            return morceau.get('titre') or morceau['fichier'].rsplit('|', 1)[0]
+    return ''
+
+
+def choisir_playlist(sauvegarde):
+    noms = [p['nom'] for p in sauvegarde.get('playlists', [])]
+    dire('\nDans quelle playlist ?')
+    for n, nom in enumerate(noms, 1):
+        dire(f'  {n}  {nom}')
+    dire('Tape son numéro, ou un nouveau nom. Entrée : aucune.')
+    reponse = input('> ').strip()
+    if reponse.isdigit() and 1 <= int(reponse) <= len(noms):
+        return noms[int(reponse) - 1]
+    if reponse.isdigit():
+        raise Souci('Il n’y a pas de playlist avec ce numéro. Partage à nouveau la vidéo.')
+    return reponse[:60]
+
+
+def partager(texte):
+    """Le raccourci iPhone envoie le lien partagé par YouTube, parfois avec le titre devant."""
+    lien = re.search(r'https://\S+', texte)
+    if not lien:
+        raise Souci('Le raccourci n’a pas envoyé de lien. Vérifie « Entrée du raccourci » à la fin de l’URL.')
+    sauvegarde = derniere_sauvegarde()
+    deja = deja_la(lien[0], sauvegarde)
+    if deja:
+        dire(f'\nTu l’as déjà : {deja}')
+        return None
+    return lien[0], choisir_playlist(sauvegarde)
 
 
 # ---------- Départ ----------
@@ -328,8 +380,15 @@ def principal(arguments):
         return enregistrer_cle()
     if arguments[0] == 'maj':
         return mettre_a_jour()
-    lien, playlist = lire_arguments(arguments)
+    partage = arguments[0] == 'partage'
+    if not partage:
+        lien, playlist = lire_arguments(arguments)
     github('')   # clé absente ou refusée : inutile de télécharger pour rien
+    if partage:
+        choix = partager(' '.join(arguments[1:]))
+        if not choix:
+            return
+        lien, playlist = choix
     liste, ratees = videos(lien), 0
     for n, video in enumerate(liste, 1):
         if len(liste) > 1:

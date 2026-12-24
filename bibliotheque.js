@@ -1,7 +1,6 @@
 'use strict';
 
-// Bibliothèque : accueil, listes, recherche, tris, favoris, playlists, modification des infos,
-// sauvegarde. Le démarrage de l'appli est à la fin.
+// Bibliothèque : accueil, listes, recherche, tris, favoris, playlists, modification des infos. Le démarrage de l'appli est à la fin.
 
 let playlists = [];    // { id, nom, morceaux: [identifiants] }
 let vue = 'favoris';   // liste ouverte dans l'écran « detail »
@@ -34,11 +33,15 @@ function nomDeVue(v) {
 
 /* ---------- Enregistrement ---------- */
 
-const garderPlaylists = () => transaction('readwrite', (s) => s.put({ id: 'playlists', liste: playlists }), 'infos');
+function garderPlaylists() {
+  programmerSauvegarde();
+  return transaction('readwrite', (s) => s.put({ id: 'playlists', liste: playlists }), 'infos');
+}
 
 async function changerInfos(piste, changements) {
   piste.infos = { ...piste.infos, ...changements, id: piste.id };
   appliquerInfos(piste);
+  programmerSauvegarde();
   await transaction('readwrite', (s) => s.put(piste.infos), 'infos');
 }
 
@@ -60,12 +63,46 @@ const triDe = (v) => prefs.tris[v] || 'ajout';
 // Texte de recherche d'un morceau, gardé pour ne pas le refaire à chaque lettre tapée.
 const texteDePiste = (p) => (p.texte ??= sansAccents(`${p.nom} ${p.artistes} ${p.album}`));
 
-function filtrer(liste, texteDe) {
-  const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
-  return liste.filter((x) => {
+function filtrer(liste, texteDe, demande = recherche) {
+  const mots = sansAccents(demande).split(/\s+/).filter(Boolean);
+  const exacts = liste.filter((x) => {
     const texte = texteDe(x);
     return mots.every((mot) => texte.includes(mot));
   });
+  return exacts.length ? exacts : liste.filter((x) => ressemble(demande, texteDe(x)));
+}
+
+/* Fautes de frappe : « zomboi » trouve « Zomboy ». Essayé seulement quand rien n'est écrit pareil. */
+
+// Nombre de lettres en trop, oubliées, changées ou inversées entre deux mots.
+function fautes(a, b) {
+  let avant = [];
+  let ligne = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const suivante = [i];
+    for (let j = 1; j <= b.length; j++) {
+      suivante[j] = Math.min(ligne[j] + 1, suivante[j - 1] + 1, ligne[j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) suivante[j] = Math.min(suivante[j], avant[j - 2] + 1);
+    }
+    avant = ligne;
+    ligne = suivante;
+  }
+  return ligne[b.length];
+}
+
+// Une faute permise à partir de 4 lettres, deux à partir de 8. Le mot peut n'être que le début de l'autre.
+function motProche(mot, candidat) {
+  if (candidat.startsWith(mot)) return true;
+  const permises = mot.length < 4 ? 0 : mot.length < 8 ? 1 : 2;
+  return permises > 0 && [0, -1, 1].some((n) => fautes(mot, candidat.slice(0, mot.length + n)) <= permises);
+}
+
+const enMots = (texte) => sansAccents(texte).replace(/['’]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+function ressemble(demande, texte) {
+  const mots = enMots(demande);
+  if (mots.join('').length < 4) return false;
+  const candidats = enMots(texte);
+  return mots.every((mot) => candidats.some((c) => motProche(mot, c)));
 }
 
 function pistesDe(v, avecRecherche = false) {
@@ -73,12 +110,12 @@ function pistesDe(v, avecRecherche = false) {
   let liste;
   if (playlist) liste = playlist.morceaux.map(trouver).filter(Boolean);
   else if (v === 'favoris') liste = pistes.filter((p) => p.favori);
-  else if (v === 'mix') return mixDuJour(pistes);
+  else if (v === 'mix') return mixGarde();
   else if (v === 'recents') return [...pistes].reverse();
   else if (v === 'top') return pistes.filter((p) => p.ecoutes).sort((a, b) => b.ecoutes - a.ecoutes || comparer(a.nom, b.nom)).slice(0, 50);
   else if (v === 'entendus') return pistes.filter((p) => p.infos.derniere).sort((a, b) => b.infos.derniere - a.infos.derniere).slice(0, 50);
   // Jamais écoutés d'abord, puis ceux qu'on n'a pas entendus depuis le plus longtemps.
-  else if (v === 'oublies') return mixDuJour(pistes, 'oublies', pistes.length).sort((a, b) => (a.infos.derniere || a.ecoutes) - (b.infos.derniere || b.ecoutes)).slice(0, 30);
+  else if (v === 'oublies') return tirerAuSort(pistes, 'oublies').sort((a, b) => (a.infos.derniere || a.ecoutes) - (b.infos.derniere || b.ecoutes)).slice(0, 30);
   else if (v.startsWith('artiste:')) {
     const voulu = sansAccents(v.slice(8));
     liste = pistes.filter((p) => (voulu ? artistesDe(p).some((a) => sansAccents(a) === voulu) : !p.artistes));
@@ -142,8 +179,9 @@ function mosaique(conteneur, liste, ic = 'playlists', source = imageDe) {
   return conteneur;
 }
 
-const infosDe = (piste, v) => [piste.artistes, piste.album,
-  v === 'top' || triDe(v) === 'ecoutes' ? pluriel(piste.ecoutes, 'écoute') : ''].filter(Boolean).join(' · ');
+const infosDe = (piste, v) => [piste.illisible ? 'Illisible' : '', piste.artistes, piste.album,
+  v === 'stats' ? pluriel(ecoutesDe(piste, periode), 'écoute')
+    : v === 'top' || triDe(v) === 'ecoutes' ? pluriel(piste.ecoutes, 'écoute') : ''].filter(Boolean).join(' · ');
 
 function ligneMorceau(piste, v) {
   if (choisies && v === vueDuChoix()) return ligneAChoisir(piste, v);
@@ -251,15 +289,25 @@ function classer(liste, nomDe, detailsDe) {
 
 function resultats() {
   if (!recherches) return { sons: [], listes: [], artistes: [] };
-  return {
+  const listes = ['favoris', 'mix', 'top', 'entendus', 'oublies', ...playlists.map((p) => p.id)];
+  const artistes = grouper('artistes').filter((g) => g.nom);
+  const exacts = {
     sons: classer(pistes, (p) => p.nom, (p) => `${p.artistes} ${p.album}`),
-    listes: classer(['favoris', 'mix', 'top', 'entendus', 'oublies', ...playlists.map((p) => p.id)], nomDeVue),
-    artistes: classer(grouper('artistes').filter((g) => g.nom), (g) => g.nom)
+    listes: classer(listes, nomDeVue),
+    artistes: classer(artistes, (g) => g.nom)
   };
+  if (exacts.sons.length || exacts.listes.length || exacts.artistes.length) return exacts;
+  const proches = {
+    sons: pistes.filter((p) => ressemble(recherches, texteDePiste(p))),
+    listes: listes.filter((v) => ressemble(recherches, nomDeVue(v))),
+    artistes: artistes.filter((g) => ressemble(recherches, g.nom))
+  };
+  proches.approche = proches.sons.length + proches.listes.length + proches.artistes.length > 0;
+  return proches;
 }
 
 function dessinerRecherche() {
-  const { sons, listes, artistes } = resultats();
+  const { sons, listes, artistes, approche } = resultats();
   const musiques = (n) => pluriel(n, 'musique');
   const bloc = (cle, titre, trouves, ligne) => {
     if (!trouves.length) return [];
@@ -280,8 +328,9 @@ function dessinerRecherche() {
     ...bloc('artistes', 'Artistes', artistes, (g) => ligneEnsemble(`artiste:${g.nom}`, g.nom, g.pistes, musiques(g.pistes.length), 'rondes'))
   );
   $('chercher-vider').hidden = !recherches;
-  $('chercher-vide').hidden = $('resultats').children.length > 0;
-  $('chercher-vide').textContent = recherches ? `Aucun résultat pour « ${recherches} ».` : 'Écris une lettre : les propositions arrivent tout de suite.';
+  $('chercher-vide').hidden = $('resultats').children.length > 0 && !approche;
+  $('chercher-vide').classList.toggle('approche', !!approche);
+  $('chercher-vide').textContent = approche ? `Rien d’écrit exactement « ${recherches} ». Voici ce qui y ressemble :` : recherches ? `Aucun résultat pour « ${recherches} ».` : 'Écris une lettre : les propositions arrivent tout de suite.';
 }
 
 function dessinerMusiques() {
@@ -319,7 +368,7 @@ function dessinerPlaylists() {
   const mix = pistesDe('mix');
   $('playlists').replaceChildren(
     ligneEnsemble('favoris', 'Favoris', [], pluriel(pistesDe('favoris').length, 'musique')),
-    ligneEnsemble('mix', 'Mix du jour', [], mix.length ? 'Une sélection différente chaque jour' : 'Vide pour le moment'),
+    ligneEnsemble('mix', 'Mix du jour', [], mix.length ? 'Tes préférées, des oubliées et des surprises' : 'Vide pour le moment'),
     ligneEnsemble('oublies', 'À redécouvrir', [], 'Oubliées ou jamais écoutées'),
     ...playlists.map((p) => {
       const liste = pistesDe(p.id);
@@ -371,11 +420,12 @@ function dessinerReglages() {
   $('pc-non-relie').hidden = reliee;
   afficherJournal();
   dessinerPlace();
+  dessinerSauvegarde();
 }
 
 const DESSINS = {
   accueil: dessinerAccueil, recherche: dessinerRecherche, musiques: dessinerMusiques, playlists: dessinerPlaylists, detail: dessinerDetail,
-  ajouter: dessinerAjouter, reglages: dessinerReglages, stats: () => dessinerStats()
+  ajouter: dessinerAjouter, reglages: dessinerReglages, stats: () => dessinerStats(), raccourci: () => {}
 };
 function dessiner() {
   majBarre();
@@ -416,7 +466,9 @@ function compterEcoute() {
   const piste = trouver(courantId);
   if (ecouteComptee || !piste || !audio.duration || audio.currentTime - debutDe(piste) < Math.min(30, audio.duration / 2)) return;
   ecouteComptee = true;
-  changerInfos(piste, { ecoutes: piste.ecoutes + 1, derniere: Date.now() }).then(() => majLigne(piste));
+  const mois = jourLocal().slice(0, 7);
+  const parMois = { ...piste.infos.mois, [mois]: (piste.infos.mois?.[mois] || 0) + 1 };
+  changerInfos(piste, { ecoutes: piste.ecoutes + 1, derniere: Date.now(), mois: parMois }).then(() => majLigne(piste));
 }
 
 /* ---------- Menu d'un morceau ---------- */
@@ -504,11 +556,8 @@ function ouvrirSelection() {
 
 // Cache les lignes au lieu de les refaire : les cases cochées ne bougent pas.
 function filtrerSelection() {
-  const mots = sansAccents($('selection-filtre').value).split(/\s+/).filter(Boolean);
-  document.querySelectorAll('#selection-liste .coche').forEach((ligne) => {
-    const texte = trouver(Number(ligne.dataset.id)) ? texteDePiste(trouver(Number(ligne.dataset.id))) : '';
-    ligne.hidden = !mots.every((mot) => texte.includes(mot));
-  });
+  const visibles = new Set(filtrer(pistes, texteDePiste, $('selection-filtre').value).map((p) => p.id));
+  document.querySelectorAll('#selection-liste .coche').forEach((ligne) => { ligne.hidden = !visibles.has(Number(ligne.dataset.id)); });
 }
 
 async function optionsDeLaVue() {
@@ -597,6 +646,7 @@ function ouvrirEdition(piste) {
   $('edit-titre').value = piste.nom;
   $('edit-artistes').value = piste.artistes;
   $('edit-album').value = piste.album;
+  $('edit-origine').textContent = `Nom du fichier : ${piste.original}`;
   $('edit-image').value = '';
   $('edit-apercu').src = grandeImageDe(piste);
   $('edit-image').onchange = async () => {
@@ -623,62 +673,6 @@ function ouvrirEdition(piste) {
     majCourant();
   };
   $('edition').showModal();
-}
-
-/* ---------- Sauvegarde ---------- */
-
-// Les identifiants changent après une réinstallation : on reconnaît un morceau à son fichier.
-const empreinte = (piste) => `${piste.original}|${piste.blob.size}`;
-
-function contenuSauvegarde() {
-  return {
-    appli: 'ma-musique',
-    morceaux: pistes.map((p) => {
-      const { id, image: photo, vignette, petite, fiche, ...infos } = p.infos;
-      return { fichier: empreinte(p), ...infos };
-    }),
-    playlists: playlists.map((l) => ({ nom: l.nom, morceaux: l.morceaux.map(trouver).filter(Boolean).map(empreinte) }))
-  };
-}
-
-async function restaurer(texte) {
-  const s = JSON.parse(texte);
-  if (s.appli !== 'ma-musique') throw new Error('autre fichier');
-  const parEmpreinte = new Map(pistes.map((p) => [empreinte(p), p]));
-  let retrouves = 0;
-  for (const { fichier, ...infos } of s.morceaux) {
-    const piste = parEmpreinte.get(fichier);
-    if (!piste) continue;
-    retrouves++;
-    if (Object.keys(infos).length) await changerInfos(piste, infos);
-  }
-  // Une playlist du même nom est complétée, jamais effacée.
-  for (const { nom, morceaux } of s.playlists) {
-    let playlist = playlists.find((l) => l.nom === nom);
-    if (!playlist) playlists.push(playlist = { id: `p${Date.now()}-${playlists.length}`, nom, morceaux: [] });
-    for (const piste of morceaux.map((f) => parEmpreinte.get(f)).filter(Boolean)) {
-      if (!playlist.morceaux.includes(piste.id)) playlist.morceaux.push(piste.id);
-    }
-  }
-  await garderPlaylists();
-  dessiner();
-  majCourant();
-  return retrouves;
-}
-
-async function sauvegarder() {
-  const fichier = new File([JSON.stringify(contenuSauvegarde())], 'ma-musique-sauvegarde.json', { type: 'application/json' });
-  // Sur iPhone, la feuille de partage permet « Enregistrer dans Fichiers ».
-  if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
-    try { await navigator.share({ files: [fichier] }); return confirme('Sauvegarde enregistrée'); }
-    catch (erreur) { if (erreur.name === 'AbortError') return; }
-  }
-  const lien = element('a');
-  lien.href = URL.createObjectURL(fichier);
-  lien.download = fichier.name;
-  lien.click();
-  setTimeout(() => URL.revokeObjectURL(lien.href), 10000);
-  confirme('Sauvegarde enregistrée');
 }
 
 /* ---------- Branchements ---------- */
@@ -746,14 +740,6 @@ $('choix-nouvelle').onclick = async () => {
   confirme(`Ajouté à « ${playlist.nom} »`);
 };
 $('coeur').onclick = () => { const piste = trouver(courantId); if (piste) basculerFavori(piste); };
-$('sauvegarder').onclick = sauvegarder;
-$('restaurer').onchange = async (e) => {
-  const fichier = e.target.files[0];
-  e.target.value = '';
-  if (!fichier) return;
-  try { confirme(`Sauvegarde restaurée : ${pluriel(await restaurer(await fichier.text()), 'musique')} à jour`); }
-  catch { dire('Ce fichier n’est pas une sauvegarde de Ma Musique.'); }
-};
 
 /* ---------- Démarrage ---------- */
 
@@ -771,6 +757,7 @@ $('restaurer').onchange = async (e) => {
     reprendre();
     if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
     await recevoir({ discret: true });
+    verifierSauvegarde();
   } catch (erreur) {
     dire('Impossible d\'accéder au stockage du téléphone.');
     noter(`stockage indisponible (${erreur && erreur.name})`);
