@@ -19,7 +19,6 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-DEPOT = os.environ.get('MM_DEPOT', 'https://github.com/Falcos-0/ma-musique-prive.git')
 DOSSIER = Path(os.environ.get('MM_DOSSIER', Path.home() / '.ma-musique-pc'))
 CLONE = DOSSIER / 'depot'
 # Une copie de chaque musique reste sur le PC, puisque le dépôt est vidé.
@@ -33,6 +32,17 @@ PYTHON = str(Path(sys.executable).with_name('python.exe')) if os.name == 'nt' el
 ENVIRONNEMENT = dict(os.environ, GIT_TERMINAL_PROMPT='0', GCM_INTERACTIVE='never', PYTHONUTF8='1',
                      GIT_HTTP_LOW_SPEED_LIMIT='100', GIT_HTTP_LOW_SPEED_TIME='60')
 DELAI_GIT = int(os.environ.get('MM_DELAI_GIT', 300))
+
+
+def depot_prive():
+    """Le dépôt privé de la personne à qui appartient cette copie du projet."""
+    if 'MM_DEPOT' in os.environ:
+        return os.environ['MM_DEPOT']
+    reglages = Path(__file__).resolve().parent.parent / '.git' / 'config'
+    nom = re.search(r'github\.com[:/]([\w-]+)/', reglages.read_text('utf-8')) if reglages.exists() else None
+    if not nom:
+        raise RuntimeError('à qui est cette copie ? Récupère le projet avec « git clone », pas en fichier zip')
+    return f'https://github.com/{nom[1]}/ma-musique-prive.git'
 
 
 def noter(texte):
@@ -71,7 +81,7 @@ def git(*arguments, **options):
 def synchroniser():
     if not (CLONE / '.git').exists():
         DOSSIER.mkdir(parents=True, exist_ok=True)
-        lancer(['git', 'clone', DEPOT, str(CLONE)])
+        lancer(['git', 'clone', depot_prive(), str(CLONE)])
         git('config', 'user.name', 'Ma Musique (PC)')
         git('config', 'user.email', 'pc@ma-musique.invalid')
         git('config', 'core.autocrlf', 'false')

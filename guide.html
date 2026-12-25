@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Ma Musique : ta propre copie</title>
+<link rel="icon" href="icone-180.png">
+<style>
+  :root { color-scheme: light dark; --fond: #f5f4f8; --carte: #fff; --relief: #e8e6ef; --texte: #16141d; --discret: #66626f; --accent: #6c4cf1; --accent-texte: #5a3be0; --alerte: #8a5a00; }
+  @media (prefers-color-scheme: dark) { :root { --fond: #0f0e13; --carte: #1b1a21; --relief: #2a2833; --texte: #f4f2f8; --discret: #a39fad; --accent-texte: #a893ff; --alerte: #ffc65c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 17px/1.5 -apple-system, system-ui, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 620px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 18px calc(env(safe-area-inset-bottom) + 48px); }
+  h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+  h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+  p { margin: 10px 0 0; }
+  .aide { color: var(--discret); font-size: 15px; }
+  .etape { display: grid; grid-template-columns: 32px 1fr; gap: 0 12px; margin-top: 14px; padding: 18px; border-radius: 20px; background: var(--carte); }
+  .etape > * { grid-column: 1 / -1; min-width: 0; }
+  .etape > .n { grid-column: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--relief); font-weight: 700; font-size: 16px; }
+  .etape > h2 { grid-column: 2; align-self: center; }
+  ul { margin: 10px 0 0; padding-left: 20px; }
+  li + li { margin-top: 6px; }
+  label { display: block; margin-top: 14px; font-size: 15px; font-weight: 600; }
+  input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--relief); color: var(--texte); font: inherit; -webkit-appearance: none; appearance: none; }
+  .bouton { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; margin-top: 12px; padding: 8px 16px; border: 0; border-radius: 16px; background: var(--accent); color: #fff; font: inherit; font-weight: 650; text-align: center; text-decoration: none; cursor: pointer; }
+  .bouton.doux { background: var(--relief); color: var(--texte); }
+  .bouton[aria-disabled="true"] { opacity: .45; }
+  a:not(.bouton) { color: var(--accent-texte); font-weight: 600; }
+  :focus-visible { outline: 3px solid var(--accent-texte); outline-offset: 2px; }
+  code { display: block; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--relief); font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  code + .bouton { margin-top: 8px; }
+  .garde { color: var(--alerte); font-weight: 600; font-size: 15px; }
+  .suite { margin-top: 32px; }
+  [role="status"] { min-height: 1.5em; font-weight: 600; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ta propre copie de Ma Musique</h1>
+  <p class="aide">Ton appli, tes musiques, ton compte. C'est gratuit et il n'y a rien à renouveler. Suis les étapes dans l'ordre, sur ton iPhone, dans Safari.</p>
+  <p class="aide">Il te faut environ 1 Go de libre et une adresse mail. GitHub demande d'avoir au moins 13 ans.</p>
+
+  <section class="etape"><span class="n">1</span><h2>Crée ton compte GitHub</h2>
+    <p>GitHub garde ta copie de l'appli. Choisis un nom qui te plaît : il se verra dans l'adresse.</p>
+    <a class="bouton" href="https://github.com/signup" target="_blank" rel="noopener">Créer mon compte</a>
+    <label for="nom">Puis écris ici ton nom GitHub</label>
+    <input id="nom" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ton-nom" aria-describedby="nom-aide">
+    <p class="aide" id="nom-aide" role="status">Les boutons des étapes suivantes s'adaptent à ton nom.</p>
+  </section>
+
+  <section class="etape"><span class="n">2</span><h2>Copie l'appli</h2>
+    <p>Laisse le nom <b>ma-musique</b> et touche <b>Create fork</b>. Cette copie est publique, mais elle ne contient que le code : ni musique ni clé.</p>
+    <a class="bouton" id="copier" target="_blank" rel="noopener">Copier l'appli</a>
+  </section>
+
+  <section class="etape"><span class="n">3</span><h2>Mets-la en ligne</h2>
+    <p>Sous <b>Branch</b>, remplace <b>None</b> par <b>main</b>, puis touche <b>Save</b>. Attends deux minutes, puis vérifie ici.</p>
+    <a class="bouton" data-lien="https://github.com/NOM/ma-musique/settings/pages" target="_blank" rel="noopener">Ouvrir le réglage</a>
+    <button class="bouton doux" id="verifier">Vérifier que c'est en ligne</button>
+    <p id="verdict" role="status"></p>
+  </section>
+
+  <section class="etape"><span class="n">4</span><h2>Crée ton dépôt privé</h2>
+    <p>Tes musiques y passent quelques instants avant d'arriver sur ton iPhone, et ta sauvegarde y est gardée. Laisse le nom <b>ma-musique-prive</b>, vérifie que <b>Private</b> est choisi, puis touche <b>Create repository</b>.</p>
+    <a class="bouton" href="https://github.com/new?name=ma-musique-prive&amp;visibility=private" target="_blank" rel="noopener">Créer le dépôt privé</a>
+  </section>
+
+  <section class="etape"><span class="n">5</span><h2>Installe l'appli</h2>
+    <p>Ouvre ton adresse dans Safari, touche <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Ensuite, ouvre toujours Ma Musique depuis son icône.</p>
+    <a class="bouton" data-lien="https://NOM.github.io/ma-musique/" target="_blank" rel="noopener">Ouvrir mon appli</a>
+  </section>
+
+  <section class="etape"><span class="n">6</span><h2>Installe a-Shell mini</h2>
+    <p>C'est l'appli gratuite qui télécharge les musiques. Ouvre-la, puis colle ces trois lignes une par une, avec <b>Entrée</b> après chacune. Attends la fin de chaque ligne avant de coller la suivante.</p>
+    <a class="bouton" href="https://apps.apple.com/fr/app/a-shell-mini/id1543537943" target="_blank" rel="noopener">Installer a-Shell mini</a>
+    <code data-texte="curl -L -o ~/Documents/ma_musique.py https://NOM.github.io/ma-musique/telephone/ma_musique.py"></code>
+    <button class="bouton doux" data-copie>Copier la ligne 1</button>
+    <code>pip install --user --upgrade --disable-pip-version-check yt-dlp</code>
+    <button class="bouton doux" data-copie>Copier la ligne 2</button>
+    <code>python ~/Documents/ma_musique.py cle</code>
+    <button class="bouton doux" data-copie>Copier la ligne 3</button>
+    <p>La ligne 3 demande ta clé. Laisse a-Shell comme ça et passe à l'étape 7.</p>
+  </section>
+
+  <section class="etape"><span class="n">7</span><h2>Crée ta clé</h2>
+    <ul>
+      <li><b>Expiration</b> : No expiration.</li>
+      <li><b>Repository access</b> : <b>Only select repositories</b>, puis <b>ma-musique-prive</b> et rien d'autre.</li>
+      <li><b>Permissions</b> : <b>Contents</b>, avec <b>Read and write</b>.</li>
+      <li>Touche <b>Generate token</b>, puis copie la clé.</li>
+    </ul>
+    <a class="bouton" href="https://github.com/settings/personal-access-tokens/new?name=Ma+Musique&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">Créer ma clé</a>
+    <p class="garde">Cette clé est comme un mot de passe : ne l'envoie à personne et n'en fais pas de capture d'écran. GitHub ne la montre qu'une fois, garde la page ouverte jusqu'à la fin de l'étape 8.</p>
+  </section>
+
+  <section class="etape"><span class="n">8</span><h2>Colle-la aux deux endroits</h2>
+    <ul>
+      <li>Dans <b>a-Shell</b> : colle la clé, puis Entrée. Tu dois voir « Clé enregistrée ».</li>
+      <li>Dans <b>Ma Musique</b> : onglet Ajouter, <b>Coller ma clé</b>, colle-la, puis <b>Relier</b>.</li>
+    </ul>
+    <p class="aide">Si a-Shell n'attend plus la clé, colle de nouveau la ligne 3, puis recopie la clé depuis la page GitHub.</p>
+  </section>
+
+  <section class="etape"><span class="n">9</span><h2>Ajoute ta première musique</h2>
+    <p>Dans YouTube : Partager, puis Copier le lien. Dans Ma Musique : onglet Ajouter, <b>Coller</b>, puis <b>Ajouter cette musique</b>. Garde a-Shell à l'écran jusqu'à « C'EST BON », puis reviens dans l'appli.</p>
+  </section>
+
+  <section class="suite">
+    <h2>Plus tard</h2>
+    <p><b>Recevoir les améliorations :</b> ouvre ta copie sur GitHub, touche <b>Sync fork</b>, puis <b>Update branch</b>. Deux minutes après, ferme et rouvre l'appli. Tes musiques ne bougent pas.</p>
+    <a class="bouton doux" data-lien="https://github.com/NOM/ma-musique" target="_blank" rel="noopener">Ouvrir ma copie</a>
+    <p><b>Les téléchargements ne marchent plus :</b> dans l'appli, Réglages, puis <b>Mettre à jour a-Shell</b>.</p>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const modele = location.hostname.match(/^([\w-]+)\.github\.io$/)?.[1] || 'Falcos-0';   // la copie d'où vient ce guide
+$('copier').href = `https://github.com/${modele}/ma-musique/fork`;
+const AIDE = $('nom-aide').textContent;
+let nom = '';
+
+function adapter() {
+  // On accepte aussi l'adresse du profil ou « @nom ».
+  const saisie = $('nom').value.trim().replace(/^(?:https?:\/\/)?github\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '');
+  const valable = /^[a-z\d](?:-?[a-z\d]){0,38}$/i.test(saisie);
+  nom = valable ? saisie : '';
+  $('nom-aide').textContent = nom ? `C'est noté. Ton appli sera sur ${nom.toLowerCase()}.github.io/ma-musique` : saisie ? 'Un nom GitHub n\'a que des lettres, des chiffres et des tirets.' : AIDE;
+  document.querySelectorAll('[data-lien]').forEach((a) => {
+    // Une adresse de site s'écrit toujours en minuscules.
+    if (nom) a.href = a.dataset.lien.replace('NOM.github.io', `${nom.toLowerCase()}.github.io`).replace('NOM', nom);
+    else a.removeAttribute('href');
+    a.setAttribute('aria-disabled', String(!nom));
+  });
+  document.querySelectorAll('[data-texte]').forEach((c) => { c.textContent = c.dataset.texte.replace('NOM', nom ? nom.toLowerCase() : 'TON-NOM'); });
+  $('verdict').textContent = '';
+  try { localStorage.setItem('guide-nom', nom); } catch { /* navigation privée */ }
+}
+try { $('nom').value = localStorage.getItem('guide-nom') || ''; } catch { /* navigation privée */ }
+$('nom').oninput = adapter;
+adapter();
+
+function demanderNom() {
+  $('nom').scrollIntoView({ block: 'center' });
+  $('nom').focus();
+  $('nom-aide').textContent = 'Écris d\'abord ton nom GitHub ici.';
+}
+document.querySelectorAll('[data-lien]').forEach((a) => a.addEventListener('click', (e) => { if (!nom) { e.preventDefault(); demanderNom(); } }));
+
+document.querySelectorAll('[data-copie]').forEach((b) => {
+  const code = b.previousElementSibling;
+  const texte = b.textContent;
+  b.onclick = async () => {
+    if (code.dataset.texte && !nom) return demanderNom();
+    try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Copié'; }
+    catch { b.textContent = 'Garde le doigt sur la ligne pour la copier'; }
+    setTimeout(() => { b.textContent = texte; }, 2000);
+  };
+});
+
+$('verifier').onclick = async () => {
+  if (!nom) return demanderNom();
+  $('verdict').textContent = 'Je regarde…';
+  try {
+    const r = await fetch(`https://${nom.toLowerCase()}.github.io/ma-musique/manifest.webmanifest?${Date.now()}`, { cache: 'no-store' });
+    $('verdict').textContent = r.ok ? 'C\'est en ligne ! Passe à l\'étape 4.' : 'Pas encore. Attends une minute et réessaie.';
+  } catch {
+    $('verdict').textContent = 'Pas encore. Attends une minute et réessaie.';
+  }
+};
+</script>
+</body>
+</html>

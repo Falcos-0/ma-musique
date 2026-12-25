@@ -16,7 +16,7 @@ let minuterie = null; // null, 'fin' ou l'heure d'arrêt en millisecondes
 const CLE_PREFS = 'preferences';
 const CLE_REPRISE = 'reprise';
 const prefs = Object.assign(
-  { aleatoire: false, repetition: 'tout', vitesse: 1, reprise: false },
+  { aleatoire: false, repetition: 'tout', vitesse: 1, reprise: false, moyen: 'telephone' },
   JSON.parse(localStorage.getItem(CLE_PREFS) || '{}')
 );
 prefs.tris ??= { tous: prefs.tri || 'ajout' };   // un tri par liste

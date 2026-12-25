@@ -438,3 +438,4 @@ form input[type="text"] { display: block; width: 100%; min-height: 48px; margin-
 .fleches .rond:disabled { opacity: .25; }
 .etapes .bouton { margin-top: 10px; }
 .code { display: block; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--relief); font: 13px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.carte .aide.apres { margin: 14px 0 0; }

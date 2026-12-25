@@ -5,7 +5,9 @@
 // - avec le PC : l'appli dépose une demande (un lien) dans le dépôt privé, que le PC lit.
 // Dans les deux cas, la musique arrive dans le dépôt privé ; l'appli la récupère et l'efface.
 
-const DEPOT = 'https://api.github.com/repos/Falcos-0/ma-musique-prive';
+// Chaque copie de l'appli va avec le dépôt privé de son propriétaire : « nom.github.io » → « nom/ma-musique-prive ».
+const COMPTE = location.hostname.match(/^([\w-]+)\.github\.io$/)?.[1] || 'Falcos-0';
+const DEPOT = `https://api.github.com/repos/${COMPTE}/ma-musique-prive`;
 const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac' };
 const CLE_GITHUB = 'cle-github';
 const CLE_RECUS = 'recus';   // morceaux stockés mais pas encore effacés du dépôt
@@ -315,6 +317,11 @@ $('relier').onclick = async () => {
   const saisie = $('cle').value.trim();
   if (!saisie) return dire('Colle d’abord ta clé');
   localStorage.setItem(CLE_GITHUB, saisie);
+  // Un dépôt public montrerait les musiques à tout le monde : on ne s'en sert pas.
+  if (await demander(DEPOT).then((r) => r.json()).then((d) => d.private === false, () => false)) {
+    localStorage.removeItem(CLE_GITHUB);
+    return dire('Ton dépôt « ma-musique-prive » est public. Rends-le privé sur GitHub, puis recommence.');
+  }
   const refus = await recevoir();
   if ([401, 403, 404].includes(refus)) localStorage.removeItem(CLE_GITHUB);
   else {

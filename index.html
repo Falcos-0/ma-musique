@@ -254,12 +254,13 @@
       </div>
       <div class="carte" id="pc-non-relie">
         <ol class="etapes">
-          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Crée une clé sur GitHub</a>, limitée au dépôt « ma-musique-prive ».</li>
-          <li>Donne-lui le droit « Contents : Read and write ».</li>
+          <li><a href="https://github.com/settings/personal-access-tokens/new?name=Ma+Musique&amp;expires_in=none&amp;contents=write" target="_blank" rel="noopener">Crée une clé sur GitHub</a>, limitée au dépôt « ma-musique-prive ».</li>
+          <li>Vérifie le droit « Contents : Read and write ».</li>
           <li>Colle-la ici. Elle reste sur ce téléphone.</li>
         </ol>
         <div class="champ"><input id="cle" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" aria-label="Clé GitHub"></div>
         <button id="relier" class="bouton principal large">Relier</button>
+        <p class="aide apres">Pas encore de compte GitHub ? <a href="guide.html" target="_blank" rel="noopener">Suis le guide</a>.</p>
       </div>
 
       <h2>Mes musiques</h2>
@@ -292,7 +293,7 @@
         </div>
         <pre id="journal"></pre>
       </details>
-      <p class="aide centre" id="version">Version 11</p>
+      <p class="aide centre" id="version">Version 12</p>
     </section>
 
     <!-- Statistiques -->

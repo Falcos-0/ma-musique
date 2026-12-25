@@ -24,9 +24,9 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-API = os.environ.get('MM_API', 'https://api.github.com/repos/Falcos-0/ma-musique-prive')
-ICI = 'https://falcos-0.github.io/ma-musique/telephone/ma_musique.py'
+GITHUB = os.environ.get('MM_GITHUB', 'https://api.github.com')
 FICHIER_CLE = Path(os.environ.get('MM_CLE', Path.home() / 'Library' / 'ma-musique-cle.txt'))
+FICHIER_COMPTE = FICHIER_CLE.with_name('ma-musique-compte.txt')   # nom GitHub de la personne
 SITES = {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'}
 TAILLE_MAX = 95 * 1024 * 1024   # GitHub refuse les fichiers de plus de 100 Mo
 ESSAIS = 8
@@ -52,12 +52,34 @@ def ouvrir(requete, delai=120):
 
 # ---------- GitHub ----------
 
+def compte(cle=None):
+    """Le nom GitHub à qui appartient la clé : il donne le dépôt privé et l'adresse de l'appli."""
+    if not FICHIER_COMPTE.exists():
+        try:
+            nom = appeler('/user', cle=cle)['login']
+        except urllib.error.HTTPError as erreur:
+            if erreur.code not in (403, 404):
+                raise
+            dire('Ton nom GitHub :')
+            nom = input().strip()
+        if not re.fullmatch(r'[\w-]+', nom):
+            raise Souci('Ce nom GitHub n’est pas valable.')
+        FICHIER_COMPTE.parent.mkdir(parents=True, exist_ok=True)
+        FICHIER_COMPTE.write_text(nom, 'utf-8')
+    return FICHIER_COMPTE.read_text('utf-8').strip()
+
+
 def github(chemin, donnees=None, methode=None, cle=None):
+    """Une demande sur le dépôt privé de la personne."""
+    return appeler(f'/repos/{compte(cle)}/ma-musique-prive{chemin}', donnees, methode, cle)
+
+
+def appeler(chemin, donnees=None, methode=None, cle=None):
     cle = cle or (FICHIER_CLE.read_text('utf-8').strip() if FICHIER_CLE.exists() else '')
     if not cle:
         raise Souci('Il manque la clé GitHub. Lance d’abord :\npython ~/Documents/ma_musique.py cle')
     requete = urllib.request.Request(
-        f'{API}{chemin}', method=methode or ('POST' if donnees is not None else 'GET'),
+        f'{GITHUB}{chemin}', method=methode or ('POST' if donnees is not None else 'GET'),
         data=None if donnees is None else json.dumps(donnees).encode(),
         headers={'Authorization': f'Bearer {cle}', 'Accept': 'application/vnd.github+json',
                  'Content-Type': 'application/json', 'User-Agent': 'ma-musique'})
@@ -105,11 +127,22 @@ def enregistrer_cle():
     cle = input().strip()
     if not cle:
         raise Souci('Rien n’a été collé.')
+    FICHIER_COMPTE.unlink(missing_ok=True)   # la nouvelle clé est peut-être celle d'un autre compte
     try:
-        deposer_blob(b'essai', cle)   # vérifie le droit d'écrire, sans rien changer au dépôt
+        if github('', cle=cle).get('private') is False:
+            raise Souci('Ton dépôt ma-musique-prive est public. Rends-le privé sur GitHub, puis recommence.')
+        try:
+            deposer_blob(b'essai', cle)   # vérifie le droit d'écrire, sans rien changer au dépôt
+        except urllib.error.HTTPError as erreur:
+            if erreur.code != 409:
+                raise
+            # Dépôt tout neuf : il lui faut un premier fichier.
+            github('/contents/README.md', {'message': 'Début', 'content': base64.b64encode(b'# Ma Musique\n').decode()}, 'PUT', cle)
     except urllib.error.HTTPError as erreur:
         if erreur.code in (401, 403, 404):
-            raise Souci('Clé refusée. Vérifie le dépôt choisi (ma-musique-prive) et le droit « Contents : Read and write ».')
+            FICHIER_COMPTE.unlink(missing_ok=True)
+            raise Souci('Clé refusée. Vérifie que ton dépôt ma-musique-prive existe, que la clé y donne accès, '
+                        'et qu’elle a le droit « Contents : Read and write ».')
         raise
     FICHIER_CLE.parent.mkdir(parents=True, exist_ok=True)
     FICHIER_CLE.write_text(cle, 'utf-8')
@@ -352,7 +385,8 @@ def partager(texte):
 # ---------- Départ ----------
 
 def mettre_a_jour():
-    with ouvrir(ICI) as reponse:
+    site = os.environ.get('MM_SITE', f'https://{compte().lower()}.github.io/ma-musique')
+    with ouvrir(f'{site}/telephone/ma_musique.py') as reponse:
         texte = reponse.read()
     compile(texte, 'ma_musique.py', 'exec')   # n'enregistre pas un fichier abîmé
     Path(__file__).write_bytes(texte)
